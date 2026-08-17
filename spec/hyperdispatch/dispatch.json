@@ -1,0 +1,30 @@
+{
+  "version": 2,
+  "offset": 0,
+  "schema": [
+    {
+      "id": 0,
+      "name": "@beedrive/put",
+      "requestType": "@beedrive/put-request",
+      "version": 1
+    },
+    {
+      "id": 1,
+      "name": "@beedrive/add-writer",
+      "requestType": "@beedrive/add-writer-request",
+      "version": 1
+    },
+    {
+      "id": 2,
+      "name": "@beedrive/genesis",
+      "requestType": "@beedrive/genesis-request",
+      "version": 1
+    },
+    {
+      "id": 3,
+      "name": "@beedrive/del",
+      "requestType": "@beedrive/del-request",
+      "version": 2
+    }
+  ]
+}

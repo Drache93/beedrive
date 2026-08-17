@@ -1,0 +1,577 @@
+const ReadyResource = require('ready-resource')
+const Autobee = require('autobee')
+const Hyperblobs = require('hyperblobs')
+const HyperDB = require('hyperdb')
+const MirrorDrive = require('mirror-drive')
+const b4a = require('b4a')
+
+const { Router, encode } = require('./spec/hyperdispatch/index.js')
+const DatabaseSpec = require('./spec/hyperdb/index.js')
+const registerRoutes = require('./lib/routes.js')
+const Batch = require('./lib/batch.js')
+const Download = require('./lib/download.js')
+const { std, prefixRange, keyRange, toIgnoreFunction } = require('./lib/paths.js')
+const { toNode, encodeMetadata, follow, read, sameBlob } = require('./lib/entry.js')
+const { createReadStream, createWriteStream, shallowReadStream } = require('./lib/streams.js')
+
+const MAX_CLEARS_PER_UPDATE = 64
+
+class Beedrive extends ReadyResource {
+  constructor(store, opts = {}) {
+    super()
+
+    this.store = store
+    this.blobs = null
+    this.local = null
+
+    this._router = new Router()
+    this._blobs = new Map()
+    this._created = !opts.key
+    this._writes = 0
+
+    this.auto = new Autobee(store, opts.key, {
+      ...opts,
+      open: this._openBee.bind(this),
+      apply: this._applyBee.bind(this),
+      update: this._updateBee.bind(this)
+    })
+
+    registerRoutes(this._router)
+  }
+
+  get view() {
+    return this.auto.view
+  }
+
+  get db() {
+    return this.auto.view.db
+  }
+
+  get localKey() {
+    return this.auto.local.key
+  }
+
+  get key() {
+    return this.auto.key
+  }
+
+  get id() {
+    return this.auto.id
+  }
+
+  get discoveryKey() {
+    return this.auto.discoveryKey
+  }
+
+  get contentKey() {
+    return this.blobs === null ? null : this.blobs.core.key
+  }
+
+  get writable() {
+    return this.auto.writable
+  }
+
+  async _open() {
+    await this.auto.ready()
+
+    this.local = new Hyperblobs(this.store.get({ name: 'blobs' }))
+    await this.local.ready()
+
+    this._blobs.set(b4a.toString(this.local.core.key, 'hex'), this.local)
+
+    if (this._created) await this._appendGenesis()
+
+    await this._resolveBlobs()
+  }
+
+  async _close() {
+    for (const blobs of this._blobs.values()) await blobs.close()
+    await this.auto.close()
+  }
+
+  _openBee(bee) {
+    const db = HyperDB.bee2(bee, DatabaseSpec, {
+      autoUpdate: true
+    })
+
+    return { db }
+  }
+
+  async _applyBee(nodes, view, host) {
+    const tx = view.db.transaction()
+
+    try {
+      for (const node of nodes) {
+        if (!node.value) {
+          continue
+        }
+
+        const ctx = {
+          addWriter: host.addWriter.bind(host),
+          removeWriter: host.removeWriter.bind(host),
+          node: node,
+          tx
+        }
+
+        await this._router.dispatch(node.value, ctx)
+      }
+    } catch (err) {
+      await tx.close()
+      throw err
+    }
+
+    await tx.flush()
+  }
+
+  // the view diff between drains tells us which blobs stopped being referenced,
+  // so apply itself stays free of side effects
+  async _updateBee(view, changes) {
+    if (this.closing) return
+
+    const tracked = changes.get('view')
+    const from = tracked ? tracked.shared : null
+
+    if (!from || !from.length) return
+
+    const ours = await this._soleWriter()
+
+    let cleared = 0
+
+    for await (const change of view.db.changes({ from })) {
+      if (this.closing || cleared >= MAX_CLEARS_PER_UPDATE) break
+      if (change.collection !== '@beedrive/files') continue
+
+      const previous = await view.db.get(
+        '@beedrive/files',
+        { key: change.value.key },
+        { checkout: from }
+      )
+
+      if (!previous || !previous.blob) continue
+      if (change.type === 'insert' && sameBlob(previous, change.value)) continue
+
+      if (await this._clearSuperseded(previous, ours)) cleared++
+    }
+  }
+
+  async _clearSuperseded(record, ours) {
+    const blobs = record.blobs ? this._getBlobs(record.blobs) : await this._resolveBlobs()
+    if (blobs === null) return false
+
+    // our own core is the only copy of its blocks, and a reorg can still put an
+    // entry back while other writers are in play, so gc() reclaims those instead
+    if (blobs === this.local && !ours) return false
+
+    await blobs.clear(record.blob)
+
+    return true
+  }
+
+  async _soleWriter() {
+    let writers = 0
+
+    for await (const info of this.auto.system.list()) {
+      if (info.isRemoved) continue
+      if (++writers > 1) return false
+    }
+
+    return writers === 1 && this.auto.writable
+  }
+
+  async _appendGenesis() {
+    const drive = await this.db.get('@beedrive/drive', {})
+    if (drive) return
+
+    return this.auto.append(
+      encode('@beedrive/genesis', {
+        blobs: this.local.core.key
+      })
+    )
+  }
+
+  replicate(isInitiator, opts) {
+    return this.auto.replicate(isInitiator, opts)
+  }
+
+  update(opts) {
+    return this.auto.update(opts)
+  }
+
+  async getBlobs() {
+    if (!this.opened) await this.ready()
+
+    return this._resolveBlobs()
+  }
+
+  async _resolveBlobs() {
+    if (this.blobs) return this.blobs
+
+    const drive = await this.db.get('@beedrive/drive', {})
+    if (!drive) return null
+
+    this.blobs = this._getBlobs(drive.blobs)
+
+    return this.blobs
+  }
+
+  _getBlobs(key) {
+    const hex = b4a.toString(key, 'hex')
+
+    let blobs = this._blobs.get(hex)
+    if (!blobs) {
+      blobs = new Hyperblobs(this.store.get({ key }))
+      this._blobs.set(hex, blobs)
+    }
+
+    return blobs
+  }
+
+  _entryBlobs(node) {
+    return node.value.blobs ? this._getBlobs(node.value.blobs) : this._resolveBlobs()
+  }
+
+  // a blob pointer only means anything together with the core it was written to,
+  // so an entry that keeps its blob keeps its content core
+  async _contentSource(blobs, existing) {
+    const key = blobs || existing?.value.blobs || null
+    if (key === null) return null
+
+    const drive = await this._resolveBlobs()
+
+    return b4a.equals(key, drive.core.key) ? null : key
+  }
+
+  async _putOp(name, opts, existing) {
+    const { executable = false, linkname = null, blob = null, blobs = null, metadata = null } = opts
+
+    const key = std(name, false)
+    const source = blob === null ? null : await this._contentSource(blobs, existing)
+
+    const op = encode('@beedrive/put', {
+      key,
+      blobs: source,
+      blob,
+      executable,
+      linkname,
+      metadata: encodeMetadata(metadata),
+      mtime: Date.now(),
+      prevVersion: existing?.seq
+    })
+
+    const node = {
+      seq: (existing?.seq || 0) + 1,
+      key,
+      value: { executable, linkname, blob, blobs: source, metadata }
+    }
+
+    return { op, node }
+  }
+
+  _delOp(name, existing) {
+    const key = std(name, false)
+
+    const op = encode('@beedrive/del', {
+      key,
+      mtime: Date.now(),
+      prevVersion: existing?.seq
+    })
+
+    return { op, key }
+  }
+
+  async addWriter(key) {
+    if (!this.opened) await this.ready()
+
+    return this.auto.append(
+      encode('@beedrive/add-writer', {
+        key
+      })
+    )
+  }
+
+  batch() {
+    return new Batch(this)
+  }
+
+  entry(name, opts) {
+    return opts?.follow ? follow(this, name, opts) : this._entry(name, opts)
+  }
+
+  async _entry(name, opts) {
+    if (typeof name !== 'string') return name
+
+    if (!this.opened) await this.ready()
+
+    return toNode(await this.db.get('@beedrive/files', { key: std(name, false) }, opts))
+  }
+
+  async peek(range, opts) {
+    if (!this.opened) await this.ready()
+
+    return toNode(await this.db.findOne('@beedrive/files', { ...keyRange(range), ...opts }))
+  }
+
+  async exists(name) {
+    return (await this.entry(name)) !== null
+  }
+
+  compare(a, b) {
+    const diff = a.seq - b.seq
+    return diff > 0 ? 1 : diff < 0 ? -1 : 0
+  }
+
+  get(name, opts) {
+    return read(this, name, opts)
+  }
+
+  async put(name, buf, { executable = false, metadata = null } = {}) {
+    if (!this.opened) await this.ready()
+
+    this._pin()
+
+    try {
+      const blob = await this.local.put(buf)
+
+      return await this.putEntry(name, {
+        executable,
+        metadata,
+        blob,
+        blobs: this.local.core.key
+      })
+    } finally {
+      this._unpin()
+    }
+  }
+
+  // blobs written locally whose entry has not been appended yet are not
+  // referenced by the view, so gc has to leave the local core alone
+  _pin() {
+    this._writes++
+  }
+
+  _unpin() {
+    this._writes--
+  }
+
+  async putEntry(name, opts = {}) {
+    if (!this.opened) await this.ready()
+
+    const { op } = await this._putOp(name, opts, await this._entry(name))
+
+    return this.auto.append(op)
+  }
+
+  symlink(name, linkname, { metadata = null } = {}) {
+    return this.putEntry(name, { linkname, metadata })
+  }
+
+  async del(name) {
+    if (!this.opened) await this.ready()
+
+    const { op } = this._delOp(name, await this._entry(name))
+
+    return this.auto.append(op)
+  }
+
+  entries(range, opts) {
+    const stream = this.db.find('@beedrive/files', { ...keyRange(range), ...opts })
+    stream._readableState.map = opts?.ignore ? mapIgnore(opts.ignore) : toNode
+    return stream
+  }
+
+  list(folder, opts = {}) {
+    if (typeof folder === 'object' && folder !== null) return this.list(undefined, folder)
+
+    folder = std(folder || '/', true)
+
+    const ignore = opts.ignore ? toIgnoreFunction(opts.ignore) : null
+
+    return opts.recursive === false
+      ? shallowReadStream(this, folder, false, ignore, opts)
+      : this.entries(prefixRange(folder), { ...opts, ignore })
+  }
+
+  readdir(folder, opts) {
+    return shallowReadStream(this, std(folder || '/', true), true, null, opts)
+  }
+
+  mirror(out, opts) {
+    return new MirrorDrive(this, out, opts)
+  }
+
+  download(folder = '/', opts) {
+    if (typeof folder === 'object' && folder !== null) return this.download(undefined, folder)
+
+    return new Download(this, folder === undefined ? '/' : folder, opts)
+  }
+
+  async has(name) {
+    if (!this.opened) await this.ready()
+
+    const node = !name || name.endsWith('/') ? null : await this.entry(name)
+
+    if (node) return node.value.blob ? this._hasEntry(node) : false
+
+    let folder = false
+
+    for await (const entry of this.list(name)) {
+      if (this.closing) return false
+
+      folder = true
+      if (!entry.value.blob) continue
+      if (!(await this._hasEntry(entry))) return false
+    }
+
+    return folder
+  }
+
+  async _hasEntry(node) {
+    const blob = node.value.blob
+    const blobs = await this._entryBlobs(node)
+
+    const has = await blobs.core.has(blob.blockOffset, blob.blockOffset + blob.blockLength)
+    if (!has || !blob.blockMap) return has
+
+    for (const block of (await blobs.getBlockMap(blob)).blocks) {
+      if (!(await blobs.core.has(block.index))) return false
+    }
+
+    return true
+  }
+
+  async clear(name, opts) {
+    if (!this.opened) await this.ready()
+
+    let node = null
+
+    try {
+      node = await this.entry(name, { wait: false })
+    } catch {
+      // entry is not available locally, so there is nothing of it to clear
+    }
+
+    if (node === null || !node.value.blob) return opts?.diff ? { blocks: 0 } : null
+
+    const blobs = await this._entryBlobs(node)
+
+    return blobs.clear(node.value.blob, opts)
+  }
+
+  async clearAll(opts) {
+    if (!this.opened) await this.ready()
+
+    let blocks = 0
+
+    for (const blobs of this._blobs.values()) {
+      if (this.closing) break
+
+      blocks += await clearRange(blobs.core, 0, blobs.core.length, opts)
+    }
+
+    return opts?.diff ? { blocks } : null
+  }
+
+  // clears every block of every content core that no entry points at, which also
+  // reclaims blobs orphaned by conflicted copies and destroyed write streams
+  async gc(opts) {
+    if (!this.opened) await this.ready()
+
+    const length = this.local.core.length
+    const settled = () =>
+      this._writes === 0 && !this.local.locked && this.local.core.length === length
+
+    const quiet = settled()
+    const referenced = await this._referencedBlocks()
+
+    let blocks = 0
+
+    for (const blobs of this._blobs.values()) {
+      if (this.closing) break
+      if (blobs === this.local && !(quiet && settled())) continue
+
+      const hex = b4a.toString(blobs.core.key, 'hex')
+      blocks += await clearUnreferenced(blobs.core, referenced.get(hex) || [], opts)
+    }
+
+    return { blocks }
+  }
+
+  async _referencedBlocks() {
+    const referenced = new Map()
+
+    for await (const node of this.list('/')) {
+      if (this.closing) break
+
+      const blob = node.value.blob
+      if (!blob) continue
+
+      const blobs = await this._entryBlobs(node)
+      const hex = b4a.toString(blobs.core.key, 'hex')
+
+      let ranges = referenced.get(hex)
+      if (!ranges) referenced.set(hex, (ranges = []))
+
+      ranges.push([blob.blockOffset, blob.blockOffset + blob.blockLength])
+
+      if (blob.blockMap) {
+        for (const block of (await blobs.getBlockMap(blob)).blocks) {
+          ranges.push([block.index, block.index + 1])
+        }
+      }
+    }
+
+    return referenced
+  }
+
+  createReadStream(name, opts) {
+    return createReadStream(this, name, opts)
+  }
+
+  createWriteStream(name, opts) {
+    return createWriteStream(this, name, opts)
+  }
+}
+
+module.exports = Beedrive
+
+async function clearUnreferenced(core, ranges, opts) {
+  const length = core.length
+
+  ranges.sort((a, b) => a[0] - b[0])
+
+  let blocks = 0
+  let at = 0
+
+  for (const [start, end] of ranges) {
+    if (start > at) blocks += await clearRange(core, at, start, opts)
+    if (end > at) at = end
+  }
+
+  if (at < length) blocks += await clearRange(core, at, length, opts)
+
+  return blocks
+}
+
+// hypercore's clear diff is not populated, so count what we actually hold
+async function clearRange(core, start, end, opts) {
+  if (start >= end) return 0
+
+  let blocks = 0
+
+  if (await core.has(start, end)) {
+    blocks = end - start
+  } else {
+    for (let i = start; i < end; i++) {
+      if (await core.has(i)) blocks++
+    }
+  }
+
+  if (blocks > 0) await core.clear(start, end, opts)
+
+  return blocks
+}
+
+function mapIgnore(ignore) {
+  const isIgnored = toIgnoreFunction(ignore)
+  return (record) => (isIgnored(record.key) ? null : toNode(record))
+}

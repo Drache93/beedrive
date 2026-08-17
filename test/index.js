@@ -1,0 +1,551 @@
+const test = require('brittle')
+const tmp = require('test-tmp')
+
+const Corestore = require('corestore')
+const Localdrive = require('localdrive')
+const b4a = require('b4a')
+const Beedrive = require('..')
+const createTestnet = require('hyperdht/testnet')
+const { replicate, sync, replicateAndSync, swarm } = require('./helpers')
+
+test('genesis registers the drive content core', async (t) => {
+  const bee = await create(t)
+
+  const blobs = await bee.getBlobs()
+
+  t.alike(bee.contentKey, blobs.core.key)
+  t.alike(await bee.view.db.findOne('@beedrive/drive', {}), { blobs: bee.contentKey })
+})
+
+test('reader resolves the content core from genesis', async (t) => {
+  const bee = await create(t)
+  const reader = await create(t, { key: bee.key })
+
+  await replicateAndSync(bee.auto, reader.auto)
+
+  const blobs = await reader.getBlobs()
+
+  t.alike(blobs.core.key, bee.contentKey)
+})
+
+test('read a blob written by another writer', async (t) => {
+  const bee = await create(t)
+  const bee2 = await create(t, { key: bee.key })
+
+  await bee.addWriter(bee2.localKey)
+  await replicateAndSync(bee.auto, bee2.auto)
+
+  await bee2.put('/from-bee2.txt', b4a.from('hello from bee2', 'utf-8'))
+
+  const done = replicate(bee.auto, bee2.auto)
+  t.teardown(done)
+
+  await sync(bee.auto, bee2.auto)
+
+  const entry = await bee.entry('/from-bee2.txt')
+  t.alike(entry.value.blobs, bee2.local.core.key)
+  t.unlike(entry.value.blobs, bee.contentKey)
+
+  const blob = await bee.get('/from-bee2.txt')
+  t.is(b4a.toString(blob, 'utf-8'), 'hello from bee2')
+})
+
+test('blobs live outside the ops', async (t) => {
+  const bee = await create(t)
+
+  const blob = b4a.alloc(3 * 64 * 1024, 'x')
+  await bee.put('/big.bin', blob)
+
+  t.is(bee.blobs.core.length, 3)
+  t.is(b4a.toString(await bee.get('/big.bin'), 'utf-8'), b4a.toString(blob, 'utf-8'))
+
+  const entry = await bee.entry('/big.bin')
+  t.is(entry.value.blob.blockOffset, 0)
+  t.is(entry.value.blob.blockLength, 3)
+  t.is(entry.value.blob.byteLength, blob.byteLength)
+})
+
+test('put new file', async (t) => {
+  const bee = await create(t)
+
+  await bee.put('/hello.txt', b4a.from('hello world', 'utf-8'))
+
+  const blob = await bee.get('/hello.txt')
+  t.is(b4a.toString(blob, 'utf-8'), 'hello world')
+})
+
+test('replace file', async (t) => {
+  const bee = await create(t)
+
+  {
+    await bee.put('/hello.txt', b4a.from('hello world', 'utf-8'))
+
+    const blob = await bee.get('/hello.txt')
+    t.is(b4a.toString(blob, 'utf-8'), 'hello world')
+  }
+
+  {
+    await bee.put('/hello.txt', b4a.from('hello world again', 'utf-8'))
+
+    const blob = await bee.get('/hello.txt')
+    t.is(b4a.toString(blob, 'utf-8'), 'hello world again')
+  }
+})
+
+test('conflict', async (t) => {
+  const bee = await create(t)
+  const bee2 = await create(t, { key: bee.key })
+
+  await bee.addWriter(bee2.localKey)
+  await replicateAndSync(bee.auto, bee2.auto)
+
+  await bee.put('/hello.txt', b4a.from('hello from bee1', 'utf-8'))
+  await bee2.put('/hello.txt', b4a.from('hello from bee2', 'utf-8'))
+
+  await replicateAndSync(bee.auto, bee2.auto)
+
+  const files = []
+  for await (const res of bee.list()) {
+    files.push(res)
+  }
+
+  t.ok(files[0].key.startsWith('/hello (conflicted copy from'))
+  t.is(files[1].key, '/hello.txt')
+})
+
+test('list a folder', async (t) => {
+  const bee = await create(t)
+
+  await bee.put('/dir/hello.txt', b4a.from('hello from bee1', 'utf-8'))
+  await bee.put('/cat.txt', b4a.from('cat', 'utf-8'))
+
+  const files = []
+  for await (const res of bee.list('/dir')) {
+    files.push(res)
+  }
+
+  t.is(files.length, 1)
+  t.is(files[0].key, '/dir/hello.txt')
+
+  const all = []
+  for await (const res of bee.list()) {
+    all.push(res.key)
+  }
+
+  t.alike(all, ['/cat.txt', '/dir/hello.txt'])
+})
+
+test('write stream and byte range read stream', async (t) => {
+  const bee = await create(t)
+
+  const ws = bee.createWriteStream('/stream.txt', { executable: true })
+  ws.write(b4a.from('hello '))
+  ws.write(b4a.from('world'))
+  await new Promise((resolve, reject) => {
+    ws.on('error', reject)
+    ws.on('close', resolve)
+    ws.end()
+  })
+
+  const entry = await bee.entry('/stream.txt')
+  t.is(entry.value.executable, true)
+  t.is(entry.value.blob.byteLength, 11)
+
+  const chunks = []
+  for await (const chunk of bee.createReadStream('/stream.txt', { start: 6, length: 5 })) {
+    chunks.push(chunk)
+  }
+
+  t.is(b4a.toString(b4a.concat(chunks), 'utf-8'), 'world')
+})
+
+test('symlink, follow and del', async (t) => {
+  const bee = await create(t)
+
+  await bee.put('/hello.txt', b4a.from('hello world', 'utf-8'))
+  await bee.symlink('/link.txt', '/hello.txt')
+
+  const link = await bee.entry('/link.txt')
+  t.is(link.value.linkname, '/hello.txt')
+  t.is(link.value.blob, null)
+
+  const followed = await bee.entry('/link.txt', { follow: true })
+  t.is(followed.key, '/hello.txt')
+  t.is(b4a.toString(await bee.get('/link.txt', { follow: true }), 'utf-8'), 'hello world')
+
+  t.is(await bee.exists('/hello.txt'), true)
+  await bee.del('/hello.txt')
+  t.is(await bee.exists('/hello.txt'), false)
+  t.is(await bee.get('/hello.txt'), null)
+})
+
+test('metadata round trips as json', async (t) => {
+  const bee = await create(t)
+
+  await bee.put('/hello.txt', b4a.from('hello world', 'utf-8'), {
+    metadata: { some: 'value', nested: [1, 2] }
+  })
+
+  const entry = await bee.entry('/hello.txt')
+  t.alike(entry.value.metadata, { some: 'value', nested: [1, 2] })
+})
+
+test('mirror a localdrive in and back out', async (t) => {
+  const bee = await create(t)
+  const src = new Localdrive(await tmp())
+  const dst = new Localdrive(await tmp())
+
+  t.teardown(() => Promise.all([src.close(), dst.close()]))
+
+  await src.put('/hello.txt', b4a.from('hello world', 'utf-8'))
+  await src.put('/dir/big.bin', b4a.alloc(3 * 64 * 1024, 'x'))
+  await src.put('/dir/exec.sh', b4a.from('#!/bin/sh\n', 'utf-8'), { executable: true })
+  await src.symlink('/link.txt', '/hello.txt')
+
+  const into = src.mirror(bee)
+  await into.done()
+  t.is(into.count.add, 4)
+
+  t.is(b4a.toString(await bee.get('/hello.txt'), 'utf-8'), 'hello world')
+  t.is((await bee.entry('/dir/exec.sh')).value.executable, true)
+  t.is((await bee.entry('/link.txt')).value.linkname, '/hello.txt')
+
+  const out = bee.mirror(dst)
+  await out.done()
+  t.is(out.count.add, 4)
+
+  t.is(b4a.toString(await dst.get('/dir/big.bin'), 'utf-8').length, 3 * 64 * 1024)
+
+  const again = bee.mirror(dst)
+  await again.done()
+  t.is(again.count.add, 0)
+  t.is(again.count.change, 0)
+})
+
+test('readdir is shallow', async (t) => {
+  const bee = await create(t)
+
+  await bee.put('/cat.txt', b4a.from('cat'))
+  await bee.put('/dir/hello.txt', b4a.from('hello'))
+  await bee.put('/dir/sub/deep.txt', b4a.from('deep'))
+  await bee.put('/dir/sub/deeper/deepest.txt', b4a.from('deepest'))
+  await bee.put('/zed.txt', b4a.from('zed'))
+
+  t.alike(await collect(bee.readdir('/')), ['cat.txt', 'dir', 'zed.txt'])
+  t.alike(await collect(bee.readdir('/dir')), ['hello.txt', 'sub'])
+  t.alike(await collect(bee.readdir('/dir/sub')), ['deep.txt', 'deeper'])
+  t.alike(await collect(bee.readdir('/nope')), [])
+})
+
+test('list non recursive', async (t) => {
+  const bee = await create(t)
+
+  await bee.put('/dir/hello.txt', b4a.from('hello'))
+  await bee.put('/dir/sub/deep.txt', b4a.from('deep'))
+
+  const shallow = await collect(bee.list('/dir', { recursive: false }))
+  t.alike(
+    shallow.map((node) => node.key),
+    ['/dir/hello.txt', '/dir/sub/deep.txt']
+  )
+
+  const deep = await collect(bee.list('/dir'))
+  t.alike(
+    deep.map((node) => node.key),
+    ['/dir/hello.txt', '/dir/sub/deep.txt']
+  )
+})
+
+test('list ignores', async (t) => {
+  const bee = await create(t)
+
+  await bee.put('/keep.txt', b4a.from('keep'))
+  await bee.put('/skip/a.txt', b4a.from('a'))
+
+  const files = await collect(bee.list('/', { ignore: '/skip' }))
+  t.alike(
+    files.map((node) => node.key),
+    ['/keep.txt']
+  )
+})
+
+test('batch commits as one patch', async (t) => {
+  const bee = await create(t)
+
+  const batch = bee.batch()
+
+  await batch.put('/a.txt', b4a.from('a'))
+  await batch.put('/b.txt', b4a.from('b'))
+  await batch.symlink('/link.txt', '/a.txt')
+
+  t.is(await bee.entry('/a.txt'), null)
+  t.alike((await batch.entry('/a.txt')).value.blob.byteLength, 1)
+
+  const before = bee.auto.local.length
+  await batch.flush()
+
+  // one array append, so all three ops are framed as a single batch
+  t.is(bee.auto.local.length, before + 3)
+  t.is(b4a.toString(await bee.get('/a.txt'), 'utf-8'), 'a')
+  t.is(b4a.toString(await bee.get('/b.txt'), 'utf-8'), 'b')
+  t.is((await bee.entry('/link.txt')).value.linkname, '/a.txt')
+})
+
+test('batch deletes and reads back through the overlay', async (t) => {
+  const bee = await create(t)
+
+  await bee.put('/a.txt', b4a.from('a'))
+
+  const batch = bee.batch()
+  await batch.del('/a.txt')
+
+  t.is(await batch.entry('/a.txt'), null)
+  t.is(await batch.exists('/a.txt'), false)
+  t.is(await bee.exists('/a.txt'), true)
+
+  await batch.flush()
+  t.is(await bee.exists('/a.txt'), false)
+})
+
+test('mirror through a batch', async (t) => {
+  const bee = await create(t)
+  const src = new Localdrive(await tmp())
+
+  t.teardown(() => src.close())
+
+  await src.put('/hello.txt', b4a.from('hello world', 'utf-8'))
+  await src.put('/dir/big.bin', b4a.alloc(3 * 64 * 1024, 'x'))
+
+  const mirror = src.mirror(bee, { batch: true })
+  await mirror.done()
+
+  t.is(mirror.count.add, 2)
+  t.is(b4a.toString(await bee.get('/hello.txt'), 'utf-8'), 'hello world')
+  t.is((await bee.entry('/dir/big.bin')).value.blob.byteLength, 3 * 64 * 1024)
+})
+
+test('a delete loses to a concurrent replace', async (t) => {
+  const bee = await create(t)
+  const bee2 = await create(t, { key: bee.key })
+
+  await bee.addWriter(bee2.localKey)
+  await replicateAndSync(bee.auto, bee2.auto)
+
+  await bee.put('/hello.txt', b4a.from('first', 'utf-8'))
+  await replicateAndSync(bee.auto, bee2.auto)
+
+  await bee.del('/hello.txt')
+  await bee2.put('/hello.txt', b4a.from('second', 'utf-8'))
+
+  await replicateAndSync(bee.auto, bee2.auto)
+
+  t.is(await bee.exists('/hello.txt'), true)
+  t.alike((await bee.entry('/hello.txt')).value.blobs, bee2.local.core.key)
+
+  // bee2 owns that blob, so it can read it without replicating
+  t.is(b4a.toString(await bee2.get('/hello.txt'), 'utf-8'), 'second')
+})
+
+test('a delete applies when nothing else wrote', async (t) => {
+  const bee = await create(t)
+  const bee2 = await create(t, { key: bee.key })
+
+  await bee.addWriter(bee2.localKey)
+  await bee.put('/hello.txt', b4a.from('first', 'utf-8'))
+  await replicateAndSync(bee.auto, bee2.auto)
+
+  await bee2.del('/hello.txt')
+  await replicateAndSync(bee.auto, bee2.auto)
+
+  t.is(await bee.exists('/hello.txt'), false)
+})
+
+test('download and has', async (t) => {
+  const bee = await create(t)
+  const reader = await create(t, { key: bee.key })
+
+  await bee.put('/dir/big.bin', b4a.alloc(3 * 64 * 1024, 'x'))
+  await bee.put('/dir/small.txt', b4a.from('small', 'utf-8'))
+
+  const done = replicate(bee.auto, reader.auto)
+  await sync(bee.auto, reader.auto)
+
+  t.is(await reader.has('/dir/big.bin'), false)
+  t.is(await reader.has('/dir'), false)
+  t.is(await reader.has('/nope.txt'), false)
+
+  await reader.download('/dir').done()
+
+  t.is(await reader.has('/dir/big.bin'), true)
+  t.is(await reader.has('/dir'), true)
+
+  await done()
+
+  // offline now, so this only works because download pulled the blocks
+  t.is((await reader.get('/dir/big.bin')).byteLength, 3 * 64 * 1024)
+})
+
+test('replacing a file clears the old blob on update', async (t) => {
+  const bee = await create(t)
+
+  await bee.put('/big.bin', b4a.alloc(3 * 64 * 1024, 'x'))
+  t.is(await bee.local.core.has(0, 3), true)
+
+  await bee.put('/big.bin', b4a.alloc(2 * 64 * 1024, 'y'))
+
+  t.is(bee.local.core.length, 5)
+  t.is(await bee.local.core.has(0, 3), false)
+  t.is(await bee.has('/big.bin'), true)
+  t.is((await bee.get('/big.bin')).byteLength, 2 * 64 * 1024)
+
+  // nothing left for the sweep to find
+  t.is((await bee.gc()).blocks, 0)
+})
+
+test('deleting a file clears its blob on update', async (t) => {
+  const bee = await create(t)
+
+  await bee.put('/big.bin', b4a.alloc(2 * 64 * 1024, 'x'))
+  await bee.del('/big.bin')
+
+  t.is(await bee.local.core.has(0, 2), false)
+  t.is((await bee.gc()).blocks, 0)
+})
+
+test('a metadata only rewrite keeps the blob', async (t) => {
+  const bee = await create(t)
+
+  await bee.put('/hello.txt', b4a.from('hello world', 'utf-8'))
+
+  const entry = await bee.entry('/hello.txt')
+  await bee.putEntry('/hello.txt', { blob: entry.value.blob, metadata: { tagged: true } })
+
+  t.is(b4a.toString(await bee.get('/hello.txt'), 'utf-8'), 'hello world')
+  t.alike((await bee.entry('/hello.txt')).value.metadata, { tagged: true })
+})
+
+test('a losing conflicted copy keeps both blobs', async (t) => {
+  const bee = await create(t)
+  const bee2 = await create(t, { key: bee.key })
+
+  await bee.addWriter(bee2.localKey)
+  await replicateAndSync(bee.auto, bee2.auto)
+
+  await bee.put('/hello.txt', b4a.from('from bee', 'utf-8'))
+  await bee2.put('/hello.txt', b4a.from('from bee2', 'utf-8'))
+
+  await replicateAndSync(bee.auto, bee2.auto)
+
+  const files = await collect(bee.list())
+  t.is(files.length, 2)
+
+  for (const file of files) {
+    t.ok(file.value.blob)
+  }
+
+  // bee keeps its own blocks either way, nothing was superseded
+  t.is(await bee.local.core.has(0, 1), true)
+})
+
+test('the update hook clears another writer blob we had downloaded', async (t) => {
+  const bee = await create(t)
+  const bee2 = await create(t, { key: bee.key })
+
+  await bee.addWriter(bee2.localKey)
+  await replicateAndSync(bee.auto, bee2.auto)
+
+  await bee.put('/big.bin', b4a.alloc(2 * 64 * 1024, 'x'))
+
+  const done = replicate(bee.auto, bee2.auto)
+  await sync(bee.auto, bee2.auto)
+
+  await bee2.download('/').done()
+  t.is(await bee2.has('/big.bin'), true)
+
+  // bee2 replaces it, so bee's blocks are superseded and bee2 drops its copy
+  await bee2.put('/big.bin', b4a.alloc(1 * 64 * 1024, 'y'))
+  await sync(bee.auto, bee2.auto)
+
+  t.is(await bee.local.core.has(0, 2), true)
+  t.is(await bee2._getBlobs(bee.local.core.key).core.has(0, 2), false)
+
+  await done()
+})
+
+test('gc reclaims a blob no entry points at', async (t) => {
+  const bee = await create(t)
+
+  await bee.put('/keep.bin', b4a.alloc(64 * 1024, 'k'))
+
+  // what an aborted write stream or a losing conflicted copy leaves behind
+  await bee.local.put(b4a.alloc(2 * 64 * 1024, 'x'))
+
+  t.is((await bee.gc()).blocks, 2)
+  t.is(await bee.has('/keep.bin'), true)
+  t.is((await bee.gc()).blocks, 0)
+})
+
+test('gc leaves the local core alone mid write', async (t) => {
+  const bee = await create(t)
+
+  await bee.local.put(b4a.alloc(64 * 1024, 'x'))
+
+  const ws = bee.createWriteStream('/other.bin')
+  ws.write(b4a.alloc(64 * 1024, 'z'))
+
+  t.is((await bee.gc()).blocks, 0)
+
+  await new Promise((resolve, reject) => {
+    ws.on('error', reject)
+    ws.on('close', resolve)
+    ws.end()
+  })
+
+  t.is((await bee.gc()).blocks, 1)
+})
+
+test('replicate over a testnet swarm', async (t) => {
+  const testnet = await createTestnet(3, t)
+
+  const bee = await create(t)
+  const bee2 = await create(t, { key: bee.key })
+
+  await bee.addWriter(bee2.localKey)
+
+  const server = swarm(t, testnet, bee)
+  const client = swarm(t, testnet, bee2)
+
+  server.join(bee.discoveryKey, { server: true, client: false })
+  await server.flush()
+
+  client.join(bee.discoveryKey, { server: false, client: true })
+  await client.flush()
+
+  await sync(bee.auto, bee2.auto)
+
+  await bee.put('/from-bee.txt', b4a.from('hello from bee', 'utf-8'))
+  await bee2.put('/from-bee2.txt', b4a.from('hello from bee2', 'utf-8'))
+
+  await sync(bee.auto, bee2.auto)
+
+  t.is(b4a.toString(await bee2.get('/from-bee.txt'), 'utf-8'), 'hello from bee')
+  t.is(b4a.toString(await bee.get('/from-bee2.txt'), 'utf-8'), 'hello from bee2')
+})
+
+async function collect(stream) {
+  const all = []
+  for await (const item of stream) all.push(item)
+  return all
+}
+
+async function create(t, opts = {}) {
+  const dir = await tmp()
+  const store = new Corestore(dir)
+  const bee = new Beedrive(store, opts)
+
+  t.teardown(() => bee.close())
+
+  await bee.ready()
+
+  return bee
+}

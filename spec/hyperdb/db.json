@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "offset": 0,
+  "schema": [
+    {
+      "name": "files",
+      "namespace": "beedrive",
+      "id": 0,
+      "type": 1,
+      "version": 1,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@beedrive/file",
+      "derived": false,
+      "key": [
+        "key"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "drive",
+      "namespace": "beedrive",
+      "id": 1,
+      "type": 1,
+      "version": 1,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@beedrive/drive",
+      "derived": false,
+      "key": [],
+      "trigger": null
+    }
+  ]
+}

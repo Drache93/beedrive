@@ -1,0 +1,170 @@
+import { Readable, Writable } from 'streamx'
+
+declare module 'beedrive' {
+  export interface BlobId {
+    blockOffset: number
+    blockLength: number
+    byteOffset: number
+    byteLength: number
+    blockMap?: boolean
+  }
+
+  export interface EntryValue {
+    executable: boolean
+    linkname: string | null
+    blob: BlobId | null
+    blobs: Uint8Array | null
+    metadata: any
+  }
+
+  export interface Entry {
+    seq: number
+    key: string
+    value: EntryValue
+  }
+
+  export interface EntryOptions {
+    follow?: boolean
+  }
+
+  export interface PutOptions {
+    executable?: boolean
+    metadata?: any
+  }
+
+  export interface PutEntryOptions extends PutOptions {
+    linkname?: string | null
+    blob?: BlobId | null
+    blobs?: Uint8Array | null
+  }
+
+  export interface ReadStreamOptions {
+    start?: number
+    end?: number
+    length?: number
+  }
+
+  export interface WriteStreamOptions extends PutOptions {
+    dedup?: boolean
+  }
+
+  export interface ListOptions {
+    recursive?: boolean
+    ignore?: string | string[] | ((key: string) => boolean)
+  }
+
+  export interface Range {
+    gt?: string
+    gte?: string
+    lt?: string
+    lte?: string
+  }
+
+  export interface ClearOptions {
+    diff?: boolean
+  }
+
+  export interface Session {
+    readonly opened: boolean
+    readonly closing: boolean
+    readonly local: any
+
+    ready(): Promise<void>
+    getBlobs(): Promise<any>
+
+    entry(name: string | Entry, opts?: EntryOptions): Promise<Entry | null>
+    exists(name: string): Promise<boolean>
+    compare(a: Entry, b: Entry): number
+    get(name: string, opts?: EntryOptions & ReadStreamOptions): Promise<Uint8Array | null>
+
+    put(name: string, buffer: Uint8Array, opts?: PutOptions): Promise<void>
+    putEntry(name: string, opts?: PutEntryOptions): Promise<void>
+    symlink(name: string, linkname: string, opts?: { metadata?: any }): Promise<void>
+    del(name: string): Promise<void>
+
+    peek(range: Range, opts?: any): Promise<Entry | null>
+    entries(range?: Range, opts?: ListOptions): Readable
+    list(folder?: string | ListOptions, opts?: ListOptions): Readable
+    readdir(folder?: string): Readable
+
+    createReadStream(name: string | Entry, opts?: ReadStreamOptions): Readable
+    createWriteStream(name: string, opts?: WriteStreamOptions): Writable
+
+    mirror(out: any, opts?: any): any
+  }
+
+  export interface Batch extends Session {
+    readonly drive: Beedrive
+    flush(): Promise<void>
+    close(): void
+  }
+
+  export interface Download {
+    done(): Promise<void>
+    destroy(): void
+  }
+
+  export interface BeedriveOptions {
+    key?: Uint8Array | string
+    [key: string]: any
+  }
+
+  export default class Beedrive implements Session {
+    constructor(store: any, opts?: BeedriveOptions)
+
+    readonly store: any
+    readonly auto: any
+    readonly db: any
+    readonly view: any
+
+    readonly opened: boolean
+    readonly closing: boolean
+    readonly closed: boolean
+
+    readonly key: Uint8Array | null
+    readonly discoveryKey: Uint8Array | null
+    readonly id: string | null
+    readonly localKey: Uint8Array
+    readonly contentKey: Uint8Array | null
+    readonly writable: boolean
+
+    blobs: any
+    local: any
+
+    ready(): Promise<void>
+    close(): Promise<void>
+
+    replicate(isInitiator: boolean | any, opts?: any): any
+    update(opts?: any): Promise<boolean>
+    getBlobs(): Promise<any>
+
+    addWriter(key: Uint8Array): Promise<void>
+    batch(): Batch
+
+    entry(name: string | Entry, opts?: EntryOptions): Promise<Entry | null>
+    exists(name: string): Promise<boolean>
+    compare(a: Entry, b: Entry): number
+    get(name: string, opts?: EntryOptions & ReadStreamOptions): Promise<Uint8Array | null>
+
+    put(name: string, buffer: Uint8Array, opts?: PutOptions): Promise<void>
+    putEntry(name: string, opts?: PutEntryOptions): Promise<void>
+    symlink(name: string, linkname: string, opts?: { metadata?: any }): Promise<void>
+    del(name: string): Promise<void>
+
+    peek(range: Range, opts?: any): Promise<Entry | null>
+    entries(range?: Range, opts?: ListOptions): Readable
+    list(folder?: string | ListOptions, opts?: ListOptions): Readable
+    readdir(folder?: string): Readable
+
+    createReadStream(name: string | Entry, opts?: ReadStreamOptions): Readable
+    createWriteStream(name: string, opts?: WriteStreamOptions): Writable
+
+    mirror(out: any, opts?: any): any
+
+    download(folder?: string | ListOptions, opts?: ListOptions): Download
+    has(name: string): Promise<boolean>
+    clear(name: string, opts?: ClearOptions): Promise<{ blocks: number } | null>
+    clearAll(opts?: ClearOptions): Promise<{ blocks: number } | null>
+    gc(opts?: any): Promise<{ blocks: number }>
+  }
+}

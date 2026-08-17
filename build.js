@@ -1,0 +1,122 @@
+const Hyperschema = require('hyperschema')
+const Hyperdispatch = require('hyperdispatch')
+const HyperDB = require('hyperdb/builder')
+
+const SCHEMA_DIR = './spec/hyperschema'
+const DB_DIR = './spec/hyperdb'
+const DISPATCH_DIR = './spec/hyperdispatch'
+
+const schema = Hyperschema.from(SCHEMA_DIR, { import: false })
+
+{
+  const ns = schema.namespace('beedrive')
+
+  ns.register({
+    name: 'blob',
+    fields: [
+      { name: 'blockOffset', type: 'uint', required: true },
+      { name: 'blockLength', type: 'uint', required: true },
+      { name: 'byteOffset', type: 'uint', required: true },
+      { name: 'byteLength', type: 'uint', required: true },
+      { name: 'blockMap', type: 'bool' }
+    ]
+  })
+
+  ns.register({
+    name: 'drive',
+    fields: [{ name: 'blobs', type: 'fixed32', required: true }]
+  })
+
+  ns.register({
+    name: 'file',
+    fields: [
+      { name: 'key', type: 'string', required: true },
+      { name: 'executable', type: 'bool', required: true },
+      { name: 'linkname', type: 'string' },
+      { name: 'blobs', type: 'fixed32' },
+      { name: 'blob', type: '@beedrive/blob' },
+      { name: 'metadata', type: 'buffer' },
+      { name: 'mtime', type: 'int' },
+      { name: 'version', type: 'int' }
+    ]
+  })
+
+  // requests
+  ns.register({
+    name: 'genesis-request',
+    fields: [{ name: 'blobs', type: 'fixed32', required: true }]
+  })
+
+  ns.register({
+    name: 'put-request',
+    fields: [
+      { name: 'key', type: 'string', required: true },
+      { name: 'blobs', type: 'fixed32' },
+      { name: 'blob', type: '@beedrive/blob' },
+      { name: 'executable', type: 'bool' },
+      { name: 'metadata', type: 'buffer' },
+      { name: 'mtime', type: 'int' },
+      { name: 'prevVersion', type: 'int' },
+      { name: 'linkname', type: 'string' }
+    ]
+  })
+
+  ns.register({
+    name: 'del-request',
+    fields: [
+      { name: 'key', type: 'string', required: true },
+      { name: 'mtime', type: 'int' },
+      { name: 'prevVersion', type: 'int' }
+    ]
+  })
+
+  ns.register({
+    name: 'add-writer-request',
+    fields: [{ name: 'key', type: 'buffer', required: true }]
+  })
+}
+Hyperschema.toDisk(schema)
+
+const db = HyperDB.from(SCHEMA_DIR, DB_DIR, { import: false })
+{
+  const ns = db.namespace('beedrive')
+
+  ns.collections.register({
+    name: 'files',
+    schema: '@beedrive/file',
+    key: ['key']
+  })
+
+  ns.collections.register({
+    name: 'drive',
+    schema: '@beedrive/drive',
+    key: []
+  })
+}
+HyperDB.toDisk(db)
+
+const hyperdispatch = Hyperdispatch.from(SCHEMA_DIR, DISPATCH_DIR, { import: false })
+{
+  const ns = hyperdispatch.namespace('beedrive')
+
+  ns.register({
+    name: 'put',
+    requestType: '@beedrive/put-request'
+  })
+
+  ns.register({
+    name: 'add-writer',
+    requestType: '@beedrive/add-writer-request'
+  })
+
+  ns.register({
+    name: 'genesis',
+    requestType: '@beedrive/genesis-request'
+  })
+
+  ns.register({
+    name: 'del',
+    requestType: '@beedrive/del-request'
+  })
+}
+Hyperdispatch.toDisk(hyperdispatch)

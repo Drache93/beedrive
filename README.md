@@ -1,0 +1,317 @@
+# beedrive
+
+Autobee-backed multi-writer drive with the Hyperdrive / Localdrive interface.
+
+## Installation
+
+```
+npm i beedrive
+```
+
+## Usage
+
+```js
+const Corestore = require('corestore')
+const Beedrive = require('beedrive')
+
+const drive = new Beedrive(new Corestore('./storage'))
+await drive.ready()
+
+await drive.put('/hello.txt', Buffer.from('hello world'))
+
+console.log(await drive.get('/hello.txt')) // <Buffer hello world>
+
+for await (const entry of drive.list('/')) {
+  console.log(entry.key, entry.value.blob.byteLength)
+}
+
+await drive.close()
+```
+
+Adding a second device as a writer:
+
+```js
+const other = new Beedrive(store, { key: drive.key })
+await other.ready()
+
+await drive.addWriter(other.localKey)
+```
+
+## How it works
+
+The file tree is a [hyperdb](https://github.com/holepunchto/hyperdb) collection over an
+[autobee](https://github.com/holepunchto/autobee), so every writer appends ops (`put`, `del`,
+`add-writer`) and they linearize into one view.
+
+File **bytes** never go into the ops. Each writer has its own
+[hyperblobs](https://github.com/holepunchto/hyperblobs) core, and an entry stores only a pointer
+into one of them:
+
+- Creating a drive appends a **genesis** op holding the creator's blobs core key. That is the
+  drive's content core — `drive.blobs` / `drive.contentKey` — and it is how a peer holding only
+  the drive key finds content before reading any entry.
+- Every other writer writes bytes to its own core, and its entries carry `value.blobs` with that
+  core's key. `value.blobs` is `null` when the blob lives in the drive's content core, so a
+  single-writer drive looks exactly like a Hyperdrive on disk.
+
+Hyperblobs is single writer, so blobs are **never copied between writers** — a read resolves the
+entry's content core and reads from it. This means a blob is only readable while its author's
+core is replicating, or after `download()` has pulled the blocks locally.
+
+## API
+
+#### `const drive = new Beedrive(store, [options])`
+
+`store` is a Corestore. Options are passed through to Autobee, plus:
+
+```js
+{
+  key // drive key to replicate an existing drive, omit to create one
+}
+```
+
+#### `await drive.ready()`
+
+Wait for the drive to open. Creating a drive appends the genesis op here.
+
+#### `await drive.close()`
+
+#### `drive.key`
+
+The drive's public key.
+
+#### `drive.discoveryKey`
+
+Hash of the drive key, safe to announce on a swarm.
+
+#### `drive.localKey`
+
+This writer's autobee key. Pass it to `addWriter` on a drive that is already writable.
+
+#### `drive.contentKey`
+
+The drive's content core key, or `null` before genesis has been read.
+
+#### `drive.blobs`
+
+The drive's content Hyperblobs, or `null` before genesis has been read.
+
+#### `drive.local`
+
+This writer's own content Hyperblobs. The same instance as `drive.blobs` on the drive's creator.
+
+#### `drive.writable`
+
+Whether this drive can append ops.
+
+#### `drive.db`
+
+The underlying hyperdb view.
+
+#### `await drive.addWriter(key)`
+
+Add another writer by its `localKey`.
+
+#### `const stream = drive.replicate(isInitiatorOrStream)`
+
+#### `await drive.update([options])`
+
+#### `const blobs = await drive.getBlobs()`
+
+Resolve the drive's content core from the genesis op. Returns `null` if the op has not replicated
+yet.
+
+### Entries
+
+#### `const entry = await drive.entry(name, [options])`
+
+```js
+{
+  seq,
+  key,
+  value: {
+    executable,
+    linkname,
+    blob,     // { blockOffset, blockLength, byteOffset, byteLength, blockMap }
+    blobs,    // content core key, null when it is the drive's content core
+    metadata
+  }
+}
+```
+
+Options:
+
+```js
+{
+  follow: false // resolve symlinks
+}
+```
+
+Passing an entry instead of a name returns it unchanged, so `createReadStream(entry)` works.
+
+#### `const exists = await drive.exists(name)`
+
+#### `const order = drive.compare(a, b)`
+
+#### `const buffer = await drive.get(name, [options])`
+
+`null` if there is no entry or the entry has no blob. Throws `BLOCK_NOT_AVAILABLE` if the blob
+itself cannot be read.
+
+#### `await drive.put(name, buffer, [options])`
+
+```js
+{
+  executable: false,
+  metadata: null // any JSON-serialisable value
+}
+```
+
+#### `await drive.putEntry(name, [options])`
+
+Write an entry without writing bytes.
+
+```js
+{
+  executable: false,
+  linkname: null,
+  blob: null,  // pointer from an existing entry
+  blobs: null, // content core for that pointer, inherited from the existing entry when omitted
+  metadata: null
+}
+```
+
+#### `await drive.symlink(name, linkname, [options])`
+
+#### `await drive.del(name)`
+
+A delete only applies to the version it was issued against, so a concurrent replace wins and the
+file survives.
+
+#### `const batch = drive.batch()`
+
+Buffer ops and commit them as a single autobee array append, so they apply as one atomic patch.
+Supports `put`, `putEntry`, `symlink`, `del`, `createWriteStream`, and reads through the pending
+writes with `entry`, `get` and `exists`. Streams (`list`, `entries`, `readdir`) read the committed
+view.
+
+#### `await batch.flush()`
+
+#### `batch.close()`
+
+Drop uncommitted ops.
+
+### Streams
+
+#### `const stream = drive.createReadStream(nameOrEntry, [options])`
+
+Options are passed to hyperblobs, so byte ranges work:
+
+```js
+{
+  start: 0, // byte offset to start at
+  length: 0, // bytes to read
+  end: 0 // byte offset to stop at, instead of length
+}
+```
+
+#### `const stream = drive.createWriteStream(name, [options])`
+
+```js
+{
+  executable: false,
+  metadata: null,
+  dedup: false // block-level dedup against the current entry
+}
+```
+
+The entry is appended when the stream finishes.
+
+#### `const stream = drive.entries([range], [options])`
+
+#### `const stream = drive.list([folder], [options])`
+
+```js
+{
+  recursive: true,
+  ignore: null // path, array of paths, or a function
+}
+```
+
+#### `const stream = drive.readdir([folder])`
+
+One level of names, files and folders alike.
+
+#### `const node = await drive.peek(range, [options])`
+
+First entry in a range.
+
+#### `const mirror = drive.mirror(out, [options])`
+
+Returns a [mirror-drive](https://github.com/holepunchto/mirror-drive) against any drive with this
+interface.
+
+### Blobs on disk
+
+#### `const download = drive.download([folder], [options])`
+
+Pull blobs for everything under `folder` into local storage, across every writer's content core.
+`await download.done()` to wait, `download.destroy()` to cancel.
+
+#### `const has = await drive.has(name)`
+
+Whether every block of a file — or of every file in a folder — is held locally.
+
+#### `await drive.clear(name, [options])`
+
+Drop one file's blocks from local storage.
+
+#### `await drive.clearAll([options])`
+
+Drop every known content core's blocks from local storage.
+
+#### `const { blocks } = await drive.gc()`
+
+Sweep for blobs no entry points at and drop them from local storage. Returns the number of blocks
+that were held locally and have been dropped.
+
+Replacing or deleting a file clears its old blob automatically (see below), so this is the sweep
+for **orphans** — blobs the view diff never sees stop being referenced, left behind by aborted
+write streams, losing conflicted copies, or a blob written and deleted inside one drain. Nothing
+calls it for you.
+
+It walks every entry to build the referenced set, so it is O(entries) and meant to run at a quiet
+moment. It skips this writer's own core while a local write is in flight, since bytes are written
+before their entry is appended.
+
+## Reclaiming blobs
+
+Replacing or deleting a file supersedes its blob. Autobee's `update` hook runs once per drain with
+the view heads that drain moved between, so the drive diffs the view (`db.changes({ from })`) and
+reads each changed key at the old head (`{ checkout: from }`) to see what its blob used to be.
+Anything that stopped being referenced is cleared from local storage there. Apply stays free of
+side effects, since it may be re-run.
+
+The diff is the net change between two view states, so an entry rewritten back to the blob it
+already had is not treated as superseded.
+
+Two things are left to `gc()` on purpose:
+
+- **Orphans.** No op superseded them, so nothing records them.
+- **This writer's own blocks, when the drive has more than one writer.** Our core is the only copy
+  of its blocks, and while other writers are in play a reorg can still reorder ops — turning our
+  replace into a conflicted copy and making the old entry, and its blob, live again. Clearing a
+  remote writer's blocks is always safe, since they can be downloaded again, so those are cleared
+  either way.
+
+## Conflicts
+
+Ops carry the version of the entry they were written against:
+
+- A `put` against a version another writer has since replaced becomes a conflicted copy at
+  `name (conflicted copy from <mtime>).ext`.
+- A `del` against a version another writer has since replaced is dropped.
+
+## License
+
+Apache-2.0

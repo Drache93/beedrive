@@ -1,0 +1,207 @@
+{
+  "version": 2,
+  "schema": [
+    {
+      "name": "blob",
+      "namespace": "beedrive",
+      "compact": false,
+      "flagsPosition": 4,
+      "fields": [
+        {
+          "name": "blockOffset",
+          "required": true,
+          "type": "uint",
+          "version": 1
+        },
+        {
+          "name": "blockLength",
+          "required": true,
+          "type": "uint",
+          "version": 1
+        },
+        {
+          "name": "byteOffset",
+          "required": true,
+          "type": "uint",
+          "version": 1
+        },
+        {
+          "name": "byteLength",
+          "required": true,
+          "type": "uint",
+          "version": 1
+        },
+        {
+          "name": "blockMap",
+          "type": "bool",
+          "version": 2
+        }
+      ]
+    },
+    {
+      "name": "drive",
+      "namespace": "beedrive",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "blobs",
+          "required": true,
+          "type": "fixed32",
+          "version": 1
+        }
+      ]
+    },
+    {
+      "name": "file",
+      "namespace": "beedrive",
+      "compact": false,
+      "flagsPosition": 1,
+      "fields": [
+        {
+          "name": "key",
+          "required": true,
+          "type": "string",
+          "version": 1
+        },
+        {
+          "name": "executable",
+          "required": false,
+          "type": "bool",
+          "version": 1
+        },
+        {
+          "name": "linkname",
+          "type": "string",
+          "version": 1
+        },
+        {
+          "name": "blobs",
+          "type": "fixed32",
+          "version": 1
+        },
+        {
+          "name": "blob",
+          "type": "@beedrive/blob",
+          "version": 1
+        },
+        {
+          "name": "metadata",
+          "type": "buffer",
+          "version": 1
+        },
+        {
+          "name": "mtime",
+          "type": "int",
+          "version": 1
+        },
+        {
+          "name": "version",
+          "type": "int",
+          "version": 1
+        }
+      ]
+    },
+    {
+      "name": "genesis-request",
+      "namespace": "beedrive",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "blobs",
+          "required": true,
+          "type": "fixed32",
+          "version": 1
+        }
+      ]
+    },
+    {
+      "name": "put-request",
+      "namespace": "beedrive",
+      "compact": false,
+      "flagsPosition": 1,
+      "fields": [
+        {
+          "name": "key",
+          "required": true,
+          "type": "string",
+          "version": 1
+        },
+        {
+          "name": "blobs",
+          "type": "fixed32",
+          "version": 1
+        },
+        {
+          "name": "blob",
+          "type": "@beedrive/blob",
+          "version": 1
+        },
+        {
+          "name": "executable",
+          "type": "bool",
+          "version": 1
+        },
+        {
+          "name": "metadata",
+          "type": "buffer",
+          "version": 1
+        },
+        {
+          "name": "mtime",
+          "type": "int",
+          "version": 1
+        },
+        {
+          "name": "prevVersion",
+          "type": "int",
+          "version": 1
+        },
+        {
+          "name": "linkname",
+          "type": "string",
+          "version": 2
+        }
+      ]
+    },
+    {
+      "name": "add-writer-request",
+      "namespace": "beedrive",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 1
+        }
+      ]
+    },
+    {
+      "name": "del-request",
+      "namespace": "beedrive",
+      "compact": false,
+      "flagsPosition": 1,
+      "fields": [
+        {
+          "name": "key",
+          "required": true,
+          "type": "string",
+          "version": 2
+        },
+        {
+          "name": "mtime",
+          "type": "int",
+          "version": 2
+        },
+        {
+          "name": "prevVersion",
+          "type": "int",
+          "version": 2
+        }
+      ]
+    }
+  ]
+}
