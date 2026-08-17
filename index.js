@@ -9,10 +9,16 @@ const { Router, encode } = require('./spec/hyperdispatch/index.js')
 const DatabaseSpec = require('./spec/hyperdb/index.js')
 const registerRoutes = require('./lib/routes.js')
 const Batch = require('./lib/batch.js')
+const Checkout = require('./lib/checkout.js')
 const Download = require('./lib/download.js')
 const { std, prefixRange, keyRange, toIgnoreFunction } = require('./lib/paths.js')
-const { toNode, encodeMetadata, follow, read, sameBlob } = require('./lib/entry.js')
-const { createReadStream, createWriteStream, shallowReadStream } = require('./lib/streams.js')
+const { toNode, encodeMetadata, follow, read, sameBlob, has } = require('./lib/entry.js')
+const {
+  createReadStream,
+  createWriteStream,
+  shallowReadStream,
+  diffStream
+} = require('./lib/streams.js')
 
 const MAX_CLEARS_PER_UPDATE = 64
 
@@ -71,6 +77,11 @@ class Beedrive extends ReadyResource {
     return this.auto.writable
   }
 
+  // autobee linearizes, so there is no single number to count - a version is a view head
+  get version() {
+    return this.view.bee.head()
+  }
+
   async _open() {
     await this.auto.ready()
 
@@ -94,7 +105,7 @@ class Beedrive extends ReadyResource {
       autoUpdate: true
     })
 
-    return { db }
+    return { db, bee }
   }
 
   async _applyBee(nodes, view, host) {
@@ -293,6 +304,10 @@ class Beedrive extends ReadyResource {
     return new Batch(this)
   }
 
+  checkout(version) {
+    return new Checkout(this, version)
+  }
+
   entry(name, opts) {
     return opts?.follow ? follow(this, name, opts) : this._entry(name, opts)
   }
@@ -405,38 +420,20 @@ class Beedrive extends ReadyResource {
     return new Download(this, folder === undefined ? '/' : folder, opts)
   }
 
-  async has(name) {
-    if (!this.opened) await this.ready()
-
-    const node = !name || name.endsWith('/') ? null : await this.entry(name)
-
-    if (node) return node.value.blob ? this._hasEntry(node) : false
-
-    let folder = false
-
-    for await (const entry of this.list(name)) {
-      if (this.closing) return false
-
-      folder = true
-      if (!entry.value.blob) continue
-      if (!(await this._hasEntry(entry))) return false
-    }
-
-    return folder
+  has(name) {
+    return has(this, name)
   }
 
-  async _hasEntry(node) {
-    const blob = node.value.blob
-    const blobs = await this._entryBlobs(node)
-
-    const has = await blobs.core.has(blob.blockOffset, blob.blockOffset + blob.blockLength)
-    if (!has || !blob.blockMap) return has
-
-    for (const block of (await blobs.getBlockMap(blob)).blocks) {
-      if (!(await blobs.core.has(block.index))) return false
+  diff(version, folder, opts) {
+    if (typeof folder === 'object' && folder !== null && !opts) {
+      return this.diff(version, null, folder)
     }
 
-    return true
+    return diffStream(this, version, prefixRange(std(folder || '/', true)), opts)
+  }
+
+  downloadDiff(version, folder, opts) {
+    return Download.diff(this, version, folder, opts)
   }
 
   async clear(name, opts) {

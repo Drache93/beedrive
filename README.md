@@ -104,6 +104,30 @@ This writer's own content Hyperblobs. The same instance as `drive.blobs` on the 
 
 Whether this drive can append ops.
 
+#### `drive.version`
+
+The current view head, `{ key, length }`. Autobee linearizes, so there is no single number to
+count — a version is the head of the view the drive is reading. Pass it to `checkout` or `diff`.
+
+#### `const checkout = drive.checkout(version)`
+
+A read only view of the drive at that version. Supports the whole read surface — `entry`, `get`,
+`exists`, `peek`, `entries`, `list`, `readdir`, `createReadStream`, `download`, `downloadDiff`,
+`has`, `diff`, `mirror` — and owns the db it checked out, so `await checkout.close()` when done. It
+never closes the drive.
+
+Blobs are not versioned: a checkout can read an entry whose blob has since been reclaimed, so
+`checkout.has(name)` may be `false` where `checkout.entry(name)` is not `null`.
+
+#### `const stream = drive.diff(version, [folder], [options])`
+
+Yields `{ left, right }` per changed entry, where `left` is the entry now and `right` is the entry
+at `version`. Either is `null` for an add or a remove.
+
+#### `const download = await drive.downloadDiff(version, [folder], [options])`
+
+Pull the blobs of everything that changed since `version`.
+
 #### `drive.db`
 
 The underlying hyperdb view.

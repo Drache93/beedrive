@@ -53,6 +53,16 @@ declare module 'beedrive' {
     ignore?: string | string[] | ((key: string) => boolean)
   }
 
+  export interface Version {
+    key: Uint8Array
+    length: number
+  }
+
+  export interface DiffEntry {
+    left: Entry | null
+    right: Entry | null
+  }
+
   export interface Range {
     gt?: string
     gte?: string
@@ -99,6 +109,39 @@ declare module 'beedrive' {
     close(): void
   }
 
+  export interface Checkout {
+    readonly drive: Beedrive
+    readonly version: Version
+    readonly opened: boolean
+    readonly closing: boolean
+    readonly writable: false
+
+    ready(): Promise<void>
+    close(): Promise<void>
+    getBlobs(): Promise<any>
+
+    entry(name: string | Entry, opts?: EntryOptions): Promise<Entry | null>
+    exists(name: string): Promise<boolean>
+    compare(a: Entry, b: Entry): number
+    get(name: string, opts?: EntryOptions & ReadStreamOptions): Promise<Uint8Array | null>
+
+    peek(range: Range, opts?: any): Promise<Entry | null>
+    entries(range?: Range, opts?: ListOptions): Readable
+    list(folder?: string | ListOptions, opts?: ListOptions): Readable
+    readdir(folder?: string): Readable
+
+    createReadStream(name: string | Entry, opts?: ReadStreamOptions): Readable
+    diff(version: Version, folder?: string | ListOptions, opts?: ListOptions): Readable
+    download(folder?: string | ListOptions, opts?: ListOptions): Download
+    downloadDiff(
+      version: Version,
+      folder?: string | ListOptions,
+      opts?: ListOptions
+    ): Promise<Download>
+    has(name: string): Promise<boolean>
+    mirror(out: any, opts?: any): any
+  }
+
   export interface Download {
     done(): Promise<void>
     destroy(): void
@@ -127,6 +170,7 @@ declare module 'beedrive' {
     readonly localKey: Uint8Array
     readonly contentKey: Uint8Array | null
     readonly writable: boolean
+    readonly version: Version | null
 
     blobs: any
     local: any
@@ -140,6 +184,7 @@ declare module 'beedrive' {
 
     addWriter(key: Uint8Array): Promise<void>
     batch(): Batch
+    checkout(version: Version): Checkout
 
     entry(name: string | Entry, opts?: EntryOptions): Promise<Entry | null>
     exists(name: string): Promise<boolean>
@@ -161,7 +206,13 @@ declare module 'beedrive' {
 
     mirror(out: any, opts?: any): any
 
+    diff(version: Version, folder?: string | ListOptions, opts?: ListOptions): Readable
     download(folder?: string | ListOptions, opts?: ListOptions): Download
+    downloadDiff(
+      version: Version,
+      folder?: string | ListOptions,
+      opts?: ListOptions
+    ): Promise<Download>
     has(name: string): Promise<boolean>
     clear(name: string, opts?: ClearOptions): Promise<{ blocks: number } | null>
     clearAll(opts?: ClearOptions): Promise<{ blocks: number } | null>

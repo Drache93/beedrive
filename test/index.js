@@ -532,6 +532,127 @@ test('replicate over a testnet swarm', async (t) => {
   t.is(b4a.toString(await bee.get('/from-bee2.txt'), 'utf-8'), 'hello from bee2')
 })
 
+test('version is a view head', async (t) => {
+  const bee = await create(t)
+
+  const empty = bee.version
+  t.ok(empty.key)
+  t.ok(empty.length > 0) // genesis
+
+  await bee.put('/hello.txt', b4a.from('hello world', 'utf-8'))
+
+  const after = bee.version
+  t.alike(after.key, empty.key)
+  t.ok(after.length > empty.length)
+})
+
+test('checkout reads the drive as it was', async (t) => {
+  const bee = await create(t)
+
+  await bee.put('/hello.txt', b4a.from('first', 'utf-8'))
+
+  const version = bee.version
+
+  await bee.put('/hello.txt', b4a.from('second', 'utf-8'))
+  await bee.put('/later.txt', b4a.from('later', 'utf-8'))
+  await bee.del('/hello.txt')
+
+  t.is(await bee.exists('/hello.txt'), false)
+
+  const old = bee.checkout(version)
+  t.teardown(() => old.close())
+
+  t.is(await old.exists('/later.txt'), false)
+  t.is((await old.entry('/hello.txt')).value.blob.byteLength, 5)
+  t.alike(await collect(old.list('/')), await collect(old.list('/')))
+  t.alike(
+    (await collect(old.list('/'))).map((node) => node.key),
+    ['/hello.txt']
+  )
+
+  // the blob was superseded, but a sole writer clears it, so only the entry survives
+  t.is(await old.has('/hello.txt'), false)
+})
+
+test('checkout keeps reading a blob it still holds', async (t) => {
+  const bee = await create(t)
+
+  await bee.put('/hello.txt', b4a.from('first', 'utf-8'))
+  await bee.put('/other.txt', b4a.from('other', 'utf-8'))
+
+  const version = bee.version
+  const old = bee.checkout(version)
+  t.teardown(() => old.close())
+
+  await bee.put('/third.txt', b4a.from('third', 'utf-8'))
+
+  t.is(b4a.toString(await old.get('/hello.txt'), 'utf-8'), 'first')
+  t.is(await old.exists('/third.txt'), false)
+  t.is(await bee.exists('/third.txt'), true)
+})
+
+test('diff between two versions', async (t) => {
+  const bee = await create(t)
+
+  await bee.put('/keep.txt', b4a.from('keep', 'utf-8'))
+  await bee.put('/replaced.txt', b4a.from('before', 'utf-8'))
+  await bee.put('/removed.txt', b4a.from('removed', 'utf-8'))
+
+  const version = bee.version
+
+  await bee.put('/added.txt', b4a.from('added', 'utf-8'))
+  await bee.put('/replaced.txt', b4a.from('after', 'utf-8'))
+  await bee.del('/removed.txt')
+
+  const changed = {}
+  for await (const { left, right } of bee.diff(version)) {
+    changed[left ? left.key : right.key] = [left && left.key, right && right.key]
+  }
+
+  t.alike(changed['/added.txt'], ['/added.txt', null])
+  t.alike(changed['/replaced.txt'], ['/replaced.txt', '/replaced.txt'])
+  t.alike(changed['/removed.txt'], [null, '/removed.txt'])
+  t.absent(changed['/keep.txt'])
+})
+
+test('diff scoped to a folder', async (t) => {
+  const bee = await create(t)
+
+  await bee.put('/dir/a.txt', b4a.from('a', 'utf-8'))
+
+  const version = bee.version
+
+  await bee.put('/dir/b.txt', b4a.from('b', 'utf-8'))
+  await bee.put('/outside.txt', b4a.from('outside', 'utf-8'))
+
+  const keys = []
+  for await (const { left } of bee.diff(version, '/dir')) keys.push(left.key)
+
+  t.alike(keys, ['/dir/b.txt'])
+})
+
+test('downloadDiff pulls what changed', async (t) => {
+  const bee = await create(t)
+  const reader = await create(t, { key: bee.key })
+
+  await bee.put('/before.bin', b4a.alloc(64 * 1024, 'x'))
+
+  const done = replicate(bee.auto, reader.auto)
+  await sync(bee.auto, reader.auto)
+
+  const version = reader.version
+
+  await bee.put('/after.bin', b4a.alloc(2 * 64 * 1024, 'y'))
+  await sync(bee.auto, reader.auto)
+
+  await (await reader.downloadDiff(version)).done()
+
+  t.is(await reader.has('/after.bin'), true)
+  t.is(await reader.has('/before.bin'), false)
+
+  await done()
+})
+
 async function collect(stream) {
   const all = []
   for await (const item of stream) all.push(item)
