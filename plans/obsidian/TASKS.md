@@ -5,7 +5,6 @@ Derived from [PLAN.md](PLAN.md). Execution order top to bottom; upstream filings
 ## 0. Upstream filings (independent, do early)
 
 - [ ] File beedrive issue: blob GC supersede sweep ignores cross-references — `putEntry(new, {blob: old})` + `del(old)` permanently loses bytes for a sole writer (repro against HEAD, `index.js:139-179`)
-- [ ] File beedrive issue: no event emitted on view update — ask for an event from `_updateBee` so consumers need not poll `version`
 - [ ] File beedrive issue: conflicted-copy rename bugs in `lib/routes.js:18-19` — `key.replace(ext, …)` hits first occurrence, extensionless marker lands before the leading slash
 - [ ] File beedrive issue: `remove-writer` op missing from the dispatch spec (host binding exists, no route)
 
