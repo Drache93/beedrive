@@ -23,19 +23,19 @@ Derived from [PLAN.md](PLAN.md). Execution order top to bottom; upstream filings
 
 ## 2. MVP one-way
 
-- [ ] Write sidecar/paths.js: vault-relative ↔ /-rooted drive-key mapping (unix-path-resolve), used by every other module
-- [ ] Extend paths.js with case-insensitive collision detection, Windows reserved-name/invalid-char checks, and quarantine of unrepresentable entries (skip + surface, never crash)
-- [ ] Write sidecar/ignore.js: exclude .obsidian/ by default, always exclude workspace.json and the plugin's own dir
-- [ ] Implement "Sync now" upload command: localdrive.mirror(drive) over the vault path with ignore rules applied
-- [ ] Implement "Sync now" download command: drive.mirror(localdrive), eager-all at this stage
+- [x] Write sidecar/paths.js: vault-relative ↔ /-rooted drive-key mapping (unix-path-resolve), used by every other module
+- [x] Extend paths.js with case-insensitive collision detection, Windows reserved-name/invalid-char checks, and quarantine of unrepresentable entries (skip + surface, never crash)
+- [x] Write sidecar/ignore.js: exclude .obsidian/, .git/, .trash/ and .DS_Store (plugin dir + workspace.json fall under .obsidian)
+- [x] Implement "Sync now" upload command: localdrive.mirror(drive) with ignore filter, prune: false (deletes wait for the engine)
+- [x] Implement "Sync now" download command: drive.mirror(localdrive), eager-all, unrepresentable/case-collision keys skipped and reported
 - [x] Implement `bee://vault/` invite pairing: hyperschema `@vault/invite` (vaultKey/seed/fastForward/additionalNodes/blindPeers), seed-derived encryptionKey + swarm keypair, INVITE + invite-join RPCs (done 2026-08-21; replaces two-code paste pairing)
 - [x] Patch beedrive: thread `encryptionKey` into local + remote Hyperblobs cores (local working-tree change in ../beedrive — needs a PR + its own beedrive test)
 - [ ] Upstream the beedrive encryptionKey patch with a test (encrypted put/get + cross-writer replication)
 - [x] Obsidian commands: Connect to swarm, Copy invite, Join vault from clipboard invite, Show status (version/localLength/blobs/peers), sidecar stderr piped to devtools console
 - [ ] Wire invite `additionalNodes` into DHT bootstrap/addNode and `blindPeers` into blind-peering on join
-- [ ] Add a single-instance lockfile around the corestore with a friendly error on RocksDB lock contention
-- [ ] Handle sidecar 'exit'/'error' in main.ts with restart-with-backoff, and terminate cleanly on plugin unload
-- [ ] Test: two vaults pair, "Sync now" both directions converges, and a concurrent same-file edit yields a conflicted copy
+- [x] Friendly error on store lock contention (RocksDB's own lock caught in INIT — no second lockfile needed)
+- [x] Handle sidecar 'exit'/'error' in main.js with restart-with-backoff (1s→30s), and terminate cleanly on plugin unload
+- [x] Test: two vaults pair, "Sync now" both directions converges (ignores respected), and a concurrent same-file edit yields a conflicted copy
 
 ## 3. Continuous bidirectional engine
 
