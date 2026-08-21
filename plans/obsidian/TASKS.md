@@ -45,7 +45,7 @@ Derived from [PLAN.md](PLAN.md). Execution order top to bottom; upstream filings
 - [x] Forward vault events (create/modify/delete/rename, TFolder-filtered) + active-leaf-change from main.js over RPC
 - [x] Implement local→drive applier: debounce/coalesce vault events into drive.batch() puts with metadata {mtime, hash}
 - [x] Implement rename as read-local-bytes + put(newKey) + del(oldKey) in one batch — never the putEntry blob-reuse trick
-- [x] Remote change detection: engine-owned pump (view flush events + 1.5 s interval) that calls drive.update() and chases until the version is stable — one update() per pass lags one drain behind over a real link (found the hard way)
+- [x] Remote change detection: autobee drains remote ops autonomously (_updateBee runs per drain) and the view bee emits 'update' per drain — the engine reacts to those events, with a 1.5 s heartbeat for deferred retries; no drive.update() polling needed
 - [x] Implement drive→local applier: per diff entry, drive.get(key, { timeout }) then temp-file + atomic-rename write (or delete), then advance lastVersion; unavailable blobs go to a deferred-retry set
 - [x] Subscribe to autobase 'move-to' and wrap every diff(lastVersion) in a catch — both fall back to a full reconcile scan
 - [x] Implement echo suppression: hash-compare against the state DB before any write in either direction
