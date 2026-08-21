@@ -66,9 +66,12 @@ core is replicating, or after `download()` has pulled the blocks locally.
 
 ```js
 {
-  key // drive key to replicate an existing drive, omit to create one
+  ;(key, // drive key to replicate an existing drive, omit to create one
+    encryptionKey) // encrypt the drive at rest: the autobee and every blobs core, local and remote
 }
 ```
+
+All writers must share the same `encryptionKey`. Setting it implies `encrypted: true` on the autobee.
 
 #### `await drive.ready()`
 

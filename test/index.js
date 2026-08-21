@@ -653,6 +653,27 @@ test('downloadDiff pulls what changed', async (t) => {
   await done()
 })
 
+test('encrypted drive reads blobs across writers', async (t) => {
+  const encryptionKey = b4a.alloc(32, 7)
+
+  const bee = await create(t, { encryptionKey })
+  const bee2 = await create(t, { key: bee.key, encryptionKey })
+
+  await bee.addWriter(bee2.localKey)
+  await replicateAndSync(bee.auto, bee2.auto)
+
+  await bee.put('/from-bee.txt', b4a.from('secret from bee', 'utf-8'))
+  await bee2.put('/from-bee2.txt', b4a.from('secret from bee2', 'utf-8'))
+
+  const done = replicate(bee.auto, bee2.auto)
+  t.teardown(done)
+
+  await sync(bee.auto, bee2.auto)
+
+  t.is(b4a.toString(await bee2.get('/from-bee.txt'), 'utf-8'), 'secret from bee')
+  t.is(b4a.toString(await bee.get('/from-bee2.txt'), 'utf-8'), 'secret from bee2')
+})
+
 async function collect(stream) {
   const all = []
   for await (const item of stream) all.push(item)

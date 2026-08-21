@@ -34,6 +34,9 @@ class Beedrive extends ReadyResource {
     this._blobs = new Map()
     this._created = !opts.key
     this._writes = 0
+    this._encryptionKey = opts.encryptionKey || null
+
+    if (this._encryptionKey) opts = { ...opts, encrypted: true }
 
     this.auto = new Autobee(store, opts.key, {
       ...opts,
@@ -85,7 +88,9 @@ class Beedrive extends ReadyResource {
   async _open() {
     await this.auto.ready()
 
-    this.local = new Hyperblobs(this.store.get({ name: 'blobs' }))
+    this.local = new Hyperblobs(
+      this.store.get({ name: 'blobs', encryptionKey: this._encryptionKey })
+    )
     await this.local.ready()
 
     this._blobs.set(b4a.toString(this.local.core.key, 'hex'), this.local)
@@ -230,7 +235,7 @@ class Beedrive extends ReadyResource {
 
     let blobs = this._blobs.get(hex)
     if (!blobs) {
-      blobs = new Hyperblobs(this.store.get({ key }))
+      blobs = new Hyperblobs(this.store.get({ key, encryptionKey: this._encryptionKey }))
       this._blobs.set(hex, blobs)
     }
 

@@ -149,6 +149,7 @@ declare module 'beedrive' {
 
   export interface BeedriveOptions {
     key?: Uint8Array | string
+    encryptionKey?: Uint8Array
     [key: string]: any
   }
 
