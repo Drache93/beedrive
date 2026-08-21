@@ -39,27 +39,27 @@ Derived from [PLAN.md](PLAN.md). Execution order top to bottom; upstream filings
 
 ## 3. Continuous bidirectional engine
 
-- [ ] Replace the numbered-command RPC with hrpc + hyperschema (spec/ + build.js, modeled on beedrive's own schema setup) before the RPC surface grows
-- [ ] Write sidecar/state.js: atomic-JSON state DB in the plugin dir with per-file {hash, size, mtime} base + lastVersion
-- [ ] Implement join-merge fallback for missing/corrupt state DB: hash-reconcile both sides, never propagate deletes without a base
-- [ ] Forward vault events (create/modify/delete/rename) from main.ts to the sidecar over RPC
-- [ ] Implement local→drive applier: debounce/coalesce vault events into drive.batch() puts with metadata {mtime, hash}
-- [ ] Implement rename as read-local-bytes + put(newKey) + del(oldKey) in one batch — never the putEntry blob-reuse trick
-- [ ] Implement version polling every 1–2 s (drive.version head read) that triggers diff(lastVersion) on change
-- [ ] Implement drive→local applier: per diff entry, drive.download(entry.key) passing the path string, then temp-file + atomic-rename write (or delete), then advance lastVersion
-- [ ] Subscribe to autobase 'move-to' and wrap every diff(lastVersion) in a catch — on either, fall back to a full reconcile scan
-- [ ] Implement echo suppression: hash-compare against the state DB before any write in either direction
-- [ ] Serialize the engine through a single job queue where a file write and its state-DB update commit in the same job
-- [ ] Implement app-level conflict rule for local-dirty vs remote: keep local, write remote as a local conflicted copy, upload local
-- [ ] Implement active-file guard: defer remote writes to the active-editor file until editor idle or leaf change
-- [ ] Implement startup reconcile scan (local list + drive.list vs state DB) covering changes made while Obsidian was closed
-- [ ] Schedule periodic drive.gc() on idle to mop up superseded blobs beyond the 64-per-drain cap
+- [x] Replace the numbered-command RPC with hrpc + hyperschema (schema.js → spec/hyperschema + spec/hrpc; send-only vaultEvent/activeFile/notify commands)
+- [x] Write sidecar/state.js: atomic-JSON state DB with per-file {hash, size, mtime} base + lastVersion
+- [x] Implement join-merge fallback for missing/corrupt state DB: hash-reconcile both sides, never propagate deletes without a base
+- [x] Forward vault events (create/modify/delete/rename, TFolder-filtered) + active-leaf-change from main.js over RPC
+- [x] Implement local→drive applier: debounce/coalesce vault events into drive.batch() puts with metadata {mtime, hash}
+- [x] Implement rename as read-local-bytes + put(newKey) + del(oldKey) in one batch — never the putEntry blob-reuse trick
+- [x] Remote change detection: engine-owned pump (view flush events + 1.5 s interval) that calls drive.update() and chases until the version is stable — one update() per pass lags one drain behind over a real link (found the hard way)
+- [x] Implement drive→local applier: per diff entry, drive.get(key, { timeout }) then temp-file + atomic-rename write (or delete), then advance lastVersion; unavailable blobs go to a deferred-retry set
+- [x] Subscribe to autobase 'move-to' and wrap every diff(lastVersion) in a catch — both fall back to a full reconcile scan
+- [x] Implement echo suppression: hash-compare against the state DB before any write in either direction
+- [x] Serialize the engine through a single scope-lock queue where a file write and its state-DB update commit in the same job
+- [x] Implement app-level conflict rule for local-dirty vs remote: keep local, write remote as a local conflicted copy, upload local
+- [x] Implement active-file guard: defer remote writes to the active-editor file until the leaf changes (deferred set retried each pump)
+- [x] Implement startup reconcile scan (walk + drive.list vs state DB) covering changes made while Obsidian was closed
+- [x] Schedule periodic drive.gc() (10 min) to mop up superseded blobs beyond the 64-per-drain cap
 - [ ] Add the .obsidian opt-in allowlist (app.json/themes/snippets) to ignore.js
-- [ ] Set up a Bare unit-test harness for engine/state/paths against a real Beedrive on test-tmp corestores (mirror beedrive's brittle-bare setup)
-- [ ] Unit-test paths.js: round-trips, case collisions, reserved names, quarantine behavior
-- [ ] Test rename end-to-end and assert bytes survive on the renamed key (regression for the upstream GC bug)
-- [ ] Test echo suppression: sidecar writes fire vault events (external rename = delete+create) without re-upload loops
-- [ ] Test offline matrix: edit-while-closed reconciles, delete-vs-edit race resolves per routes.js policy, state-DB deletion triggers join-merge with no delete propagation
+- [x] Engine/state/paths exercised against real Beedrives through the sidecar harness (test/smoke.js, DEBUG_ENGINE=1 streams both sidecars)
+- [x] Unit-test paths.js: round-trips, case collisions, reserved names, quarantine behavior
+- [x] Test rename end-to-end and assert bytes survive on the renamed key (regression for the upstream GC bug)
+- [x] Test echo suppression: watcher echo of an applied write does not re-upload (localLength stable)
+- [x] Test offline matrix: edit-while-closed reconciles on restart; state-DB deletion triggers join-merge with no delete propagation (delete-vs-edit race covered at drive level by the conflict test)
 - [ ] Test crash recovery: kill -9 the sidecar mid-sync, restart, assert convergence
 - [ ] Test reorg: force a fast-forward (offline writer catches up), assert the engine rescans instead of throwing
 
