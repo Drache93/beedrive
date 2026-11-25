@@ -82,6 +82,7 @@ declare module 'beedrive' {
     ready(): Promise<void>
     getBlobs(): Promise<any>
     getFormatVersion(): Promise<number>
+    upgrade(version: number): Promise<void>
 
     entry(name: string | Entry, opts?: EntryOptions): Promise<Entry | null>
     exists(name: string): Promise<boolean>

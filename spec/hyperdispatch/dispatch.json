@@ -25,6 +25,18 @@
       "name": "@beedrive/del",
       "requestType": "@beedrive/del-request",
       "version": 1
+    },
+    {
+      "id": 4,
+      "name": "@beedrive/upgrade",
+      "requestType": "@beedrive/upgrade-request",
+      "version": 1
+    },
+    {
+      "id": 5,
+      "name": "@beedrive/migrate",
+      "requestType": "@beedrive/migrate-request",
+      "version": 1
     }
   ]
 }

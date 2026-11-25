@@ -12,8 +12,10 @@ class Router {
     this._handler1 = null
     this._handler2 = null
     this._handler3 = null
+    this._handler4 = null
+    this._handler5 = null
 
-    this._missing = 4
+    this._missing = 6
   }
 
   add (name, handler) {
@@ -30,6 +32,12 @@ class Router {
       case '@beedrive/del':
         this._handler3 = handler
         break
+      case '@beedrive/upgrade':
+        this._handler4 = handler
+        break
+      case '@beedrive/migrate':
+        this._handler5 = handler
+        break
       default:
         throw DispatchError.NONEXISTENT_ROUTE(name)
     }
@@ -41,6 +49,8 @@ class Router {
     assert(this._handler1 !== null, 'Missing handler for "@beedrive/add-writer"')
     assert(this._handler2 !== null, 'Missing handler for "@beedrive/genesis"')
     assert(this._handler3 !== null, 'Missing handler for "@beedrive/del"')
+    assert(this._handler4 !== null, 'Missing handler for "@beedrive/upgrade"')
+    assert(this._handler5 !== null, 'Missing handler for "@beedrive/migrate"')
   }
 
   async dispatch (message, context) {
@@ -61,6 +71,10 @@ class Router {
         return this._handler2(op.value, context)
       case 3:
         return this._handler3(op.value, context)
+      case 4:
+        return this._handler4(op.value, context)
+      case 5:
+        return this._handler5(op.value, context)
       default:
         throw DispatchError.HANDLER_NOT_FOUND_BY_ID(op.id)
     }
@@ -118,6 +132,18 @@ const route3 = {
   enc: getEncoding('@beedrive/del-request')
 }
 
+const route4 = {
+  name: '@beedrive/upgrade',
+  id: 4,
+  enc: getEncoding('@beedrive/upgrade-request')
+}
+
+const route5 = {
+  name: '@beedrive/migrate',
+  id: 5,
+  enc: getEncoding('@beedrive/migrate-request')
+}
+
 function getRouteByName (name) {
   switch (name) {
     case '@beedrive/put':
@@ -128,6 +154,10 @@ function getRouteByName (name) {
       return route2
     case '@beedrive/del':
       return route3
+    case '@beedrive/upgrade':
+      return route4
+    case '@beedrive/migrate':
+      return route5
     default:
       throw DispatchError.ROUTE_NOT_FOUND_BY_NAME(name)
   }
@@ -143,6 +173,10 @@ function getRouteById (id) {
       return route2
     case 3:
       return route3
+    case 4:
+      return route4
+    case 5:
+      return route5
     default:
       throw DispatchError.HANDLER_NOT_FOUND_BY_ID(id)
   }

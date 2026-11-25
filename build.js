@@ -80,6 +80,19 @@ const schema = Hyperschema.from(SCHEMA_DIR, { import: false })
     name: 'add-writer-request',
     fields: [{ name: 'key', type: 'buffer', required: true }]
   })
+
+  ns.register({
+    name: 'upgrade-request',
+    fields: [{ name: 'version', type: 'uint', required: true }]
+  })
+
+  ns.register({
+    name: 'migrate-request',
+    fields: [
+      { name: 'from', type: 'uint', required: true },
+      { name: 'to', type: 'uint', required: true }
+    ]
+  })
 }
 Hyperschema.toDisk(schema)
 
@@ -123,6 +136,16 @@ const hyperdispatch = Hyperdispatch.from(SCHEMA_DIR, DISPATCH_DIR, { import: fal
   ns.register({
     name: 'del',
     requestType: '@beedrive/del-request'
+  })
+
+  ns.register({
+    name: 'upgrade',
+    requestType: '@beedrive/upgrade-request'
+  })
+
+  ns.register({
+    name: 'migrate',
+    requestType: '@beedrive/migrate-request'
   })
 }
 Hyperdispatch.toDisk(hyperdispatch)

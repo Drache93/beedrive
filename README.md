@@ -124,6 +124,13 @@ Every op belongs to a named feature, and a feature arrives at one format version
 whose feature the stored version does not have, and a write that would append one throws an
 `UNSUPPORTED` error instead.
 
+#### `await drive.upgrade(version)`
+
+Raise the drive's format version, for every peer and for good. It never lowers it, and a version
+this build does not support throws `UNSUPPORTED`. The library never upgrades on its own: roll a
+new build out to every device first, then upgrade. A peer still on an older build stops applying
+at the upgrade until it is updated.
+
 #### `const checkout = drive.checkout(version)`
 
 A read only view of the drive at that version. Supports the whole read surface — `entry`, `get`,

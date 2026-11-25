@@ -223,6 +223,44 @@ const encoding6 = {
   }
 }
 
+// @beedrive/upgrade-request
+const encoding7 = {
+  preencode(state, m) {
+    c.uint.preencode(state, m.version)
+  },
+  encode(state, m) {
+    c.uint.encode(state, m.version)
+  },
+  decode(state) {
+    const r0 = c.uint.decode(state)
+
+    return {
+      version: r0
+    }
+  }
+}
+
+// @beedrive/migrate-request
+const encoding8 = {
+  preencode(state, m) {
+    c.uint.preencode(state, m.from)
+    c.uint.preencode(state, m.to)
+  },
+  encode(state, m) {
+    c.uint.encode(state, m.from)
+    c.uint.encode(state, m.to)
+  },
+  decode(state) {
+    const r0 = c.uint.decode(state)
+    const r1 = c.uint.decode(state)
+
+    return {
+      from: r0,
+      to: r1
+    }
+  }
+}
+
 function setVersion(v) {
   version = v
 }
@@ -260,6 +298,10 @@ function getEncoding(name) {
       return encoding5
     case '@beedrive/add-writer-request':
       return encoding6
+    case '@beedrive/upgrade-request':
+      return encoding7
+    case '@beedrive/migrate-request':
+      return encoding8
     default:
       throw new Error('Encoder not found ' + name)
   }

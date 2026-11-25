@@ -13,7 +13,7 @@ const Batch = require('./lib/batch.js')
 const Checkout = require('./lib/checkout.js')
 const Download = require('./lib/download.js')
 const BeedriveError = require('./lib/errors.js')
-const { MIN_VERSION, OPS, supports } = require('./lib/version.js')
+const { MIN_VERSION, MAX_VERSION, OPS, supports } = require('./lib/version.js')
 const { std, prefixRange, keyRange, toIgnoreFunction } = require('./lib/paths.js')
 const { toNode, encodeMetadata, follow, read, sameBlob, has } = require('./lib/entry.js')
 const {
@@ -39,6 +39,7 @@ class Beedrive extends ReadyResource {
     this._writes = 0
     this._encryptionKey = opts.encryptionKey || null
     this._version = opts.version || MIN_VERSION
+    this._maxVersion = MAX_VERSION
 
     if (this._encryptionKey) opts = { ...opts, encrypted: true }
 
@@ -119,6 +120,7 @@ class Beedrive extends ReadyResource {
 
   async _applyBee(nodes, view, host) {
     const tx = view.db.transaction()
+    const batch = { upgrade: null }
 
     try {
       for (const node of nodes) {
@@ -130,7 +132,9 @@ class Beedrive extends ReadyResource {
           addWriter: host.addWriter.bind(host),
           removeWriter: host.removeWriter.bind(host),
           interrupt: host.interrupt.bind(host),
+          maxVersion: this._maxVersion,
           node: node,
+          batch,
           tx
         }
 
@@ -335,6 +339,25 @@ class Beedrive extends ReadyResource {
         key
       })
     )
+  }
+
+  // raises the drive to a newer format version, for every peer, for good
+  async upgrade(version) {
+    if (!this.opened) await this.ready()
+
+    const from = await storedVersion(this.db)
+    if (version <= from) return
+
+    if (version > this._maxVersion) {
+      throw BeedriveError.UNSUPPORTED(
+        `This build supports up to format version ${this._maxVersion}`
+      )
+    }
+
+    return this._append([
+      envelope.encode('@beedrive/upgrade', { version }),
+      envelope.encode('@beedrive/migrate', { from, to: version })
+    ])
   }
 
   batch() {

@@ -6,6 +6,7 @@ const Localdrive = require('localdrive')
 const b4a = require('b4a')
 const c = require('compact-encoding')
 const Beedrive = require('..')
+const envelope = require('../lib/envelope.js')
 const createTestnet = require('hyperdht/testnet')
 const { replicate, sync, replicateAndSync, swarm } = require('./helpers')
 
@@ -730,6 +731,86 @@ test('every op but genesis belongs to a feature, and feature ids are unique', (t
   const ids = Object.values(FEATURES).map((feature) => feature.id)
   t.is(new Set(ids).size, ids.length)
 })
+
+test('upgrade raises the stored version on every peer and never lowers it', async (t) => {
+  const bee = await create(t, {}, NewerVersionDrive)
+  const bee2 = await create(t, { key: bee.key }, NewerVersionDrive)
+
+  await bee.addWriter(bee2.localKey)
+  await replicateAndSync(bee.auto, bee2.auto)
+
+  await bee2.upgrade(2)
+  await replicateAndSync(bee.auto, bee2.auto)
+
+  t.is(await bee.getFormatVersion(), 2)
+  t.is(await bee2.getFormatVersion(), 2)
+
+  await bee.auto.append(envelope.encode('@beedrive/upgrade', { version: 1 }))
+  await bee.upgrade(1)
+  await replicateAndSync(bee.auto, bee2.auto)
+
+  t.is(await bee.getFormatVersion(), 2)
+  t.is(await bee2.getFormatVersion(), 2)
+})
+
+test('upgrade refuses a version this build does not know', async (t) => {
+  const bee = await create(t)
+
+  await t.exception(bee.upgrade(2), /UNSUPPORTED/)
+  t.is(await bee.getFormatVersion(), 1)
+})
+
+test('an upgrade past this build interrupts apply', async (t) => {
+  const bee = await create(t)
+  const newer = await create(t, { key: bee.key }, NewerVersionDrive)
+
+  await bee.addWriter(newer.localKey)
+  await replicateAndSync(bee.auto, newer.auto)
+
+  const done = replicate(bee.auto, newer.auto)
+  t.teardown(done)
+
+  const interrupted = new Promise((resolve) => bee.auto.once('interrupt', resolve))
+
+  await newer.upgrade(2)
+
+  t.alike(await interrupted, { version: 2 })
+  t.is(await bee.getFormatVersion(), 1)
+})
+
+test('migrate runs the steps of an upgrade in its own batch, on every peer', async (t) => {
+  const MIGRATIONS = require('../lib/migrations.js')
+
+  MIGRATIONS.push({
+    version: 2,
+    run: (tx) => tx.insert('@beedrive/files', { key: '/migrated', executable: false })
+  })
+  t.teardown(() => MIGRATIONS.pop())
+
+  const bee = await create(t, {}, NewerVersionDrive)
+  const bee2 = await create(t, { key: bee.key }, NewerVersionDrive)
+
+  await bee.addWriter(bee2.localKey)
+  await replicateAndSync(bee.auto, bee2.auto)
+
+  // a migrate with no upgrade before it in its batch is skipped
+  await bee.auto.append(envelope.encode('@beedrive/migrate', { from: 1, to: 2 }))
+  t.is(await bee.exists('/migrated'), false)
+
+  await bee2.upgrade(2)
+  await replicateAndSync(bee.auto, bee2.auto)
+
+  t.is(await bee.exists('/migrated'), true)
+  t.is(await bee2.exists('/migrated'), true)
+})
+
+// a build that supports format version 2, which adds nothing to version 1
+class NewerVersionDrive extends Beedrive {
+  constructor(store, opts) {
+    super(store, opts)
+    this._maxVersion = 2
+  }
+}
 
 // a build that understands format 2 ops, which carry nothing format 1 sees
 class NewerFormatDrive extends Beedrive {
