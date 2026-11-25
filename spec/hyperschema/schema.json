@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 1,
   "schema": [
     {
       "name": "blob",
@@ -34,7 +34,7 @@
         {
           "name": "blockMap",
           "type": "bool",
-          "version": 2
+          "version": 1
         }
       ]
     },
@@ -48,6 +48,12 @@
           "name": "blobs",
           "required": true,
           "type": "fixed32",
+          "version": 1
+        },
+        {
+          "name": "version",
+          "required": true,
+          "type": "uint",
           "version": 1
         }
       ]
@@ -113,6 +119,12 @@
           "required": true,
           "type": "fixed32",
           "version": 1
+        },
+        {
+          "name": "version",
+          "required": true,
+          "type": "uint",
+          "version": 1
         }
       ]
     },
@@ -161,20 +173,6 @@
         {
           "name": "linkname",
           "type": "string",
-          "version": 2
-        }
-      ]
-    },
-    {
-      "name": "add-writer-request",
-      "namespace": "beedrive",
-      "compact": false,
-      "flagsPosition": -1,
-      "fields": [
-        {
-          "name": "key",
-          "required": true,
-          "type": "buffer",
           "version": 1
         }
       ]
@@ -189,17 +187,31 @@
           "name": "key",
           "required": true,
           "type": "string",
-          "version": 2
+          "version": 1
         },
         {
           "name": "mtime",
           "type": "int",
-          "version": 2
+          "version": 1
         },
         {
           "name": "prevVersion",
           "type": "int",
-          "version": 2
+          "version": 1
+        }
+      ]
+    },
+    {
+      "name": "add-writer-request",
+      "namespace": "beedrive",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 1
         }
       ]
     }

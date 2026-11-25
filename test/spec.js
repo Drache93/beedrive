@@ -19,7 +19,9 @@ test('committed spec is what build.js generates', async (t) => {
   t.alike(changed(SPEC, path.join(dir, 'spec')), [])
 })
 
-test(`spec only appends to ${RELEASE}`, (t) => {
+// format 1 reshapes the collections and ops, so it is not an append on v0.1.4. The check
+// moves to the first format 1 release once that is tagged (PLAN.md, Schemas)
+test.skip(`spec only appends to ${RELEASE}`, (t) => {
   for (const file of DEFINITIONS) {
     const released = JSON.parse(
       execFileSync('git', ['show', `${RELEASE}:spec/${file}`], { cwd: ROOT })

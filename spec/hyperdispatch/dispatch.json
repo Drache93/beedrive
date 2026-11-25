@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 1,
   "offset": 0,
   "schema": [
     {
@@ -24,7 +24,7 @@
       "id": 3,
       "name": "@beedrive/del",
       "requestType": "@beedrive/del-request",
-      "version": 2
+      "version": 1
     }
   ]
 }

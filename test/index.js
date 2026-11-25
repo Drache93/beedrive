@@ -15,7 +15,25 @@ test('genesis registers the drive content core', async (t) => {
   const blobs = await bee.getBlobs()
 
   t.alike(bee.contentKey, blobs.core.key)
-  t.alike(await bee.view.db.findOne('@beedrive/drive', {}), { blobs: bee.contentKey })
+  t.alike(await bee.view.db.findOne('@beedrive/drive', {}), { blobs: bee.contentKey, version: 1 })
+})
+
+test('genesis stores the version the drive was created at', async (t) => {
+  const bee = await create(t, { version: 1 })
+  const reader = await create(t, { key: bee.key })
+
+  t.is(await bee.getFormatVersion(), 1)
+
+  await replicateAndSync(bee.auto, reader.auto)
+
+  t.is(await reader.getFormatVersion(), 1)
+})
+
+test('a genesis at a version this build does not know interrupts', async (t) => {
+  const bee = await create(t, { version: 2 })
+
+  t.alike(bee.auto.interrupted, { version: 2 })
+  t.is(await bee.getFormatVersion(), 0)
 })
 
 test('reader resolves the content core from genesis', async (t) => {

@@ -67,11 +67,15 @@ core is replicating, or after `download()` has pulled the blocks locally.
 ```js
 {
   ;(key, // drive key to replicate an existing drive, omit to create one
-    encryptionKey) // encrypt the drive at rest: the autobee and every blobs core, local and remote
+    encryptionKey, // encrypt the drive at rest: the autobee and every blobs core, local and remote
+    version) // format version to create the drive at, defaults to the oldest this build supports
 }
 ```
 
 All writers must share the same `encryptionKey`. Setting it implies `encrypted: true` on the autobee.
+
+`version` is stored in the drive when it is created, and every peer applies ops by the rules of
+the stored version, never by the version of its own build.
 
 #### `await drive.ready()`
 
@@ -111,6 +115,10 @@ Whether this drive can append ops.
 
 The current view head, `{ key, length }`. Autobee linearizes, so there is no single number to
 count — a version is the head of the view the drive is reading. Pass it to `checkout` or `diff`.
+
+#### `const version = await drive.getFormatVersion()`
+
+The format version stored in the drive, or `0` before genesis has been read.
 
 #### `const checkout = drive.checkout(version)`
 

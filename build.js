@@ -24,7 +24,10 @@ const schema = Hyperschema.from(SCHEMA_DIR, { import: false })
 
   ns.register({
     name: 'drive',
-    fields: [{ name: 'blobs', type: 'fixed32', required: true }]
+    fields: [
+      { name: 'blobs', type: 'fixed32', required: true },
+      { name: 'version', type: 'uint', required: true }
+    ]
   })
 
   ns.register({
@@ -44,7 +47,10 @@ const schema = Hyperschema.from(SCHEMA_DIR, { import: false })
   // requests
   ns.register({
     name: 'genesis-request',
-    fields: [{ name: 'blobs', type: 'fixed32', required: true }]
+    fields: [
+      { name: 'blobs', type: 'fixed32', required: true },
+      { name: 'version', type: 'uint', required: true }
+    ]
   })
 
   ns.register({

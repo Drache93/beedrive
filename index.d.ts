@@ -81,6 +81,7 @@ declare module 'beedrive' {
 
     ready(): Promise<void>
     getBlobs(): Promise<any>
+    getFormatVersion(): Promise<number>
 
     entry(name: string | Entry, opts?: EntryOptions): Promise<Entry | null>
     exists(name: string): Promise<boolean>
@@ -150,6 +151,7 @@ declare module 'beedrive' {
   export interface BeedriveOptions {
     key?: Uint8Array | string
     encryptionKey?: Uint8Array
+    version?: number
     [key: string]: any
   }
 

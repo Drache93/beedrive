@@ -12,6 +12,7 @@ const registerRoutes = require('./lib/routes.js')
 const Batch = require('./lib/batch.js')
 const Checkout = require('./lib/checkout.js')
 const Download = require('./lib/download.js')
+const { MIN_VERSION } = require('./lib/version.js')
 const { std, prefixRange, keyRange, toIgnoreFunction } = require('./lib/paths.js')
 const { toNode, encodeMetadata, follow, read, sameBlob, has } = require('./lib/entry.js')
 const {
@@ -36,6 +37,7 @@ class Beedrive extends ReadyResource {
     this._created = !opts.key
     this._writes = 0
     this._encryptionKey = opts.encryptionKey || null
+    this._version = opts.version || MIN_VERSION
 
     if (this._encryptionKey) opts = { ...opts, encrypted: true }
 
@@ -126,6 +128,7 @@ class Beedrive extends ReadyResource {
         const ctx = {
           addWriter: host.addWriter.bind(host),
           removeWriter: host.removeWriter.bind(host),
+          interrupt: host.interrupt.bind(host),
           node: node,
           tx
         }
@@ -204,9 +207,17 @@ class Beedrive extends ReadyResource {
 
     return this.auto.append(
       envelope.encode('@beedrive/genesis', {
-        blobs: this.local.core.key
+        blobs: this.local.core.key,
+        version: this._version
       })
     )
+  }
+
+  async getFormatVersion() {
+    if (!this.opened) await this.ready()
+
+    const drive = await this.db.get('@beedrive/drive', {})
+    return drive === null ? 0 : drive.version
   }
 
   replicate(isInitiator, opts) {
