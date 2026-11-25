@@ -1378,6 +1378,27 @@ test('an inline JSON file that does not hold JSON is skipped', async (t) => {
   t.is(await bee.exists('/next.json'), true)
 })
 
+test('two drives share one store through namespaces', async (t) => {
+  const store = new Corestore(await tmp())
+  const a = new Beedrive(store.namespace('a'))
+  const b = new Beedrive(store.namespace('b'))
+
+  t.teardown(async () => {
+    await Promise.all([a.close(), b.close()])
+    await store.close()
+  })
+  await Promise.all([a.ready(), b.ready()])
+
+  t.unlike(a.key, b.key)
+  t.unlike(a.local.core.key, b.local.core.key, 'each drive derives its own blobs core')
+
+  await a.put('/hello.txt', b4a.from('from a'))
+  await b.put('/hello.txt', b4a.from('from b'))
+
+  t.is(b4a.toString(await a.get('/hello.txt')), 'from a')
+  t.is(b4a.toString(await b.get('/hello.txt')), 'from b')
+})
+
 function sortByKey(writers) {
   return writers.sort((a, b) => b4a.compare(a.key, b.key))
 }

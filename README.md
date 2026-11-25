@@ -71,6 +71,10 @@ core is replicating, or after `download()` has pulled the blocks locally.
 }
 ```
 
+Like Hyperdrive and Autobee, the drive assumes it owns `store`: it names its own cores in it (its
+blobs core is `blobs/1`), so give each drive its own `store.namespace(name)`. Two writers of the
+same drive cannot share one Corestore, since the store already holds the other writer's keys.
+
 All writers must share the same `encryptionKey`. Setting it implies `encrypted: true` on the autobee.
 
 `version` is stored in the drive when it is created, and every peer applies ops by the rules of

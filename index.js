@@ -110,7 +110,7 @@ class Beedrive extends ReadyResource {
     await this.auto.ready()
 
     this.local = new Hyperblobs(
-      this.store.get({ name: 'blobs', encryptionKey: this._encryptionKey })
+      this.store.get({ name: 'blobs/1', encryptionKey: this._encryptionKey })
     )
     await this.local.ready()
 
