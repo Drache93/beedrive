@@ -717,6 +717,20 @@ test('an op in a newer format interrupts apply on an older peer', async (t) => {
   t.absent(await bee.exists('/after.txt'), 'the older peer stops before the op')
 })
 
+test('every op but genesis belongs to a feature, and feature ids are unique', (t) => {
+  const { FEATURES, OPS, supports, MIN_VERSION } = require('../lib/version.js')
+  const dispatch = require('../spec/hyperdispatch/dispatch.json')
+
+  for (const { name } of dispatch.schema) {
+    if (name === '@beedrive/genesis') continue
+    t.ok(OPS[name], name)
+    t.ok(supports(MIN_VERSION, OPS[name]), `${name} is in format version ${MIN_VERSION}`)
+  }
+
+  const ids = Object.values(FEATURES).map((feature) => feature.id)
+  t.is(new Set(ids).size, ids.length)
+})
+
 // a build that understands format 2 ops, which carry nothing format 1 sees
 class NewerFormatDrive extends Beedrive {
   _applyBee(nodes, view, host) {

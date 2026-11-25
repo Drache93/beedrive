@@ -120,6 +120,10 @@ count — a version is the head of the view the drive is reading. Pass it to `ch
 
 The format version stored in the drive, or `0` before genesis has been read.
 
+Every op belongs to a named feature, and a feature arrives at one format version. Peers skip an op
+whose feature the stored version does not have, and a write that would append one throws an
+`UNSUPPORTED` error instead.
+
 #### `const checkout = drive.checkout(version)`
 
 A read only view of the drive at that version. Supports the whole read surface — `entry`, `get`,

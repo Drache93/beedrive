@@ -5,14 +5,15 @@ const HyperDB = require('hyperdb')
 const MirrorDrive = require('mirror-drive')
 const b4a = require('b4a')
 
-const { Router } = require('./spec/hyperdispatch/index.js')
+const { Router, decode } = require('./spec/hyperdispatch/index.js')
 const DatabaseSpec = require('./spec/hyperdb/index.js')
 const envelope = require('./lib/envelope.js')
 const registerRoutes = require('./lib/routes.js')
 const Batch = require('./lib/batch.js')
 const Checkout = require('./lib/checkout.js')
 const Download = require('./lib/download.js')
-const { MIN_VERSION } = require('./lib/version.js')
+const BeedriveError = require('./lib/errors.js')
+const { MIN_VERSION, OPS, supports } = require('./lib/version.js')
 const { std, prefixRange, keyRange, toIgnoreFunction } = require('./lib/paths.js')
 const { toNode, encodeMetadata, follow, read, sameBlob, has } = require('./lib/entry.js')
 const {
@@ -136,7 +137,10 @@ class Beedrive extends ReadyResource {
         const { format, message } = envelope.decode(node.value)
         if (format > envelope.FORMAT) host.interrupt({ format })
 
-        await this._router.dispatch(message, ctx)
+        const op = decode(message)
+        if (OPS[op.name] && !supports(await storedVersion(tx), OPS[op.name])) continue
+
+        await this._router.dispatch(op, ctx)
       }
     } catch (err) {
       await tx.close()
@@ -216,8 +220,21 @@ class Beedrive extends ReadyResource {
   async getFormatVersion() {
     if (!this.opened) await this.ready()
 
-    const drive = await this.db.get('@beedrive/drive', {})
-    return drive === null ? 0 : drive.version
+    return storedVersion(this.db)
+  }
+
+  // refuses an op the stored version does not have, so it never lands in our log
+  async _append(ops) {
+    const version = await storedVersion(this.db)
+
+    for (const op of [].concat(ops)) {
+      const { name } = decode(envelope.decode(op).message)
+      if (!supports(version, OPS[name])) {
+        throw BeedriveError.UNSUPPORTED(`${name} is not in format version ${version}`)
+      }
+    }
+
+    return this.auto.append(ops)
   }
 
   replicate(isInitiator, opts) {
@@ -313,7 +330,7 @@ class Beedrive extends ReadyResource {
   async addWriter(key) {
     if (!this.opened) await this.ready()
 
-    return this.auto.append(
+    return this._append(
       envelope.encode('@beedrive/add-writer', {
         key
       })
@@ -393,7 +410,7 @@ class Beedrive extends ReadyResource {
 
     const { op } = await this._putOp(name, opts, await this._entry(name))
 
-    return this.auto.append(op)
+    return this._append(op)
   }
 
   symlink(name, linkname, { metadata = null } = {}) {
@@ -405,7 +422,7 @@ class Beedrive extends ReadyResource {
 
     const { op } = this._delOp(name, await this._entry(name))
 
-    return this.auto.append(op)
+    return this._append(op)
   }
 
   entries(range, opts) {
@@ -586,6 +603,11 @@ async function clearRange(core, start, end, opts) {
   if (blocks > 0) await core.clear(start, end, opts)
 
   return blocks
+}
+
+async function storedVersion(db) {
+  const drive = await db.get('@beedrive/drive', {})
+  return drive === null ? 0 : drive.version
 }
 
 function mapIgnore(ignore) {
