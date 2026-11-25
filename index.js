@@ -145,7 +145,7 @@ class Beedrive extends ReadyResource {
     if (this.closing) return
 
     const tracked = changes.get('view')
-    const from = tracked ? tracked.shared : null
+    const from = tracked ? tracked.from : null
 
     if (!from || !from.length) return
 
