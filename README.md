@@ -206,7 +206,9 @@ yet.
     linkname,
     blob,     // { blockOffset, blockLength, byteOffset, byteLength, blockMap }
     blobs,    // key of the core the blob lives in, null when there is no blob
-    metadata
+    metadata,
+    writer,   // localKey of the writer that wrote this entry
+    of        // for a conflicted copy, the key of the entry it lost to, else null
   }
 }
 ```

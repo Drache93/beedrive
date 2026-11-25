@@ -15,6 +15,8 @@ declare module 'beedrive' {
     blob: BlobId | null
     blobs: Uint8Array | null
     metadata: any
+    writer: Uint8Array | null
+    of: string | null
   }
 
   export interface Entry {

@@ -42,7 +42,9 @@ const schema = Hyperschema.from(SCHEMA_DIR, { import: false })
       { name: 'blob', type: '@beedrive/blob' },
       { name: 'metadata', type: 'buffer' },
       { name: 'mtime', type: 'int' },
-      { name: 'version', type: 'int' }
+      { name: 'version', type: 'int' },
+      { name: 'writer', type: 'fixed32' },
+      { name: 'of', type: 'string' }
     ]
   })
 

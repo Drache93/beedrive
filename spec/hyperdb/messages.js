@@ -77,9 +77,20 @@ const encoding2_5 = c.frame(encoding0)
 // @beedrive/file
 const encoding2 = {
   preencode(state, m) {
+    const flags =
+      (m.executable ? 1 : 0) |
+      (m.linkname ? 2 : 0) |
+      (m.blobs ? 4 : 0) |
+      (m.blob ? 8 : 0) |
+      (m.metadata ? 16 : 0) |
+      (m.mtime ? 32 : 0) |
+      (m.version ? 64 : 0) |
+      (m.writer ? 128 : 0) |
+      (m.of ? 256 : 0)
+
     c.uint.preencode(state, m.recordVersion)
     c.string.preencode(state, m.key)
-    state.end++ // max flag is 64 so always one byte
+    c.uint.preencode(state, flags)
 
     if (m.linkname) c.string.preencode(state, m.linkname)
     if (m.blobs) c.fixed32.preencode(state, m.blobs)
@@ -87,6 +98,8 @@ const encoding2 = {
     if (m.metadata) c.buffer.preencode(state, m.metadata)
     if (m.mtime) c.int.preencode(state, m.mtime)
     if (m.version) c.int.preencode(state, m.version)
+    if (m.writer) c.fixed32.preencode(state, m.writer)
+    if (m.of) c.string.preencode(state, m.of)
   },
   encode(state, m) {
     const flags =
@@ -96,7 +109,9 @@ const encoding2 = {
       (m.blob ? 8 : 0) |
       (m.metadata ? 16 : 0) |
       (m.mtime ? 32 : 0) |
-      (m.version ? 64 : 0)
+      (m.version ? 64 : 0) |
+      (m.writer ? 128 : 0) |
+      (m.of ? 256 : 0)
 
     c.uint.encode(state, m.recordVersion)
     c.string.encode(state, m.key)
@@ -108,6 +123,8 @@ const encoding2 = {
     if (m.metadata) c.buffer.encode(state, m.metadata)
     if (m.mtime) c.int.encode(state, m.mtime)
     if (m.version) c.int.encode(state, m.version)
+    if (m.writer) c.fixed32.encode(state, m.writer)
+    if (m.of) c.string.encode(state, m.of)
   },
   decode(state) {
     const r0 = c.uint.decode(state)
@@ -123,7 +140,9 @@ const encoding2 = {
       blob: (flags & 8) !== 0 ? encoding2_5.decode(state) : null,
       metadata: (flags & 16) !== 0 ? c.buffer.decode(state) : null,
       mtime: (flags & 32) !== 0 ? c.int.decode(state) : 0,
-      version: (flags & 64) !== 0 ? c.int.decode(state) : 0
+      version: (flags & 64) !== 0 ? c.int.decode(state) : 0,
+      writer: (flags & 128) !== 0 ? c.fixed32.decode(state) : null,
+      of: (flags & 256) !== 0 ? c.string.decode(state) : null
     }
   }
 }
@@ -343,8 +362,19 @@ const encoding11_5 = encoding2_5
 // @beedrive/file/hyperdb#0
 const encoding11 = {
   preencode(state, m) {
+    const flags =
+      (m.executable ? 1 : 0) |
+      (m.linkname ? 2 : 0) |
+      (m.blobs ? 4 : 0) |
+      (m.blob ? 8 : 0) |
+      (m.metadata ? 16 : 0) |
+      (m.mtime ? 32 : 0) |
+      (m.version ? 64 : 0) |
+      (m.writer ? 128 : 0) |
+      (m.of ? 256 : 0)
+
     c.uint.preencode(state, m.recordVersion)
-    state.end++ // max flag is 64 so always one byte
+    c.uint.preencode(state, flags)
 
     if (m.linkname) c.string.preencode(state, m.linkname)
     if (m.blobs) c.fixed32.preencode(state, m.blobs)
@@ -352,6 +382,8 @@ const encoding11 = {
     if (m.metadata) c.buffer.preencode(state, m.metadata)
     if (m.mtime) c.int.preencode(state, m.mtime)
     if (m.version) c.int.preencode(state, m.version)
+    if (m.writer) c.fixed32.preencode(state, m.writer)
+    if (m.of) c.string.preencode(state, m.of)
   },
   encode(state, m) {
     const flags =
@@ -361,7 +393,9 @@ const encoding11 = {
       (m.blob ? 8 : 0) |
       (m.metadata ? 16 : 0) |
       (m.mtime ? 32 : 0) |
-      (m.version ? 64 : 0)
+      (m.version ? 64 : 0) |
+      (m.writer ? 128 : 0) |
+      (m.of ? 256 : 0)
 
     c.uint.encode(state, m.recordVersion)
     c.uint.encode(state, flags)
@@ -372,6 +406,8 @@ const encoding11 = {
     if (m.metadata) c.buffer.encode(state, m.metadata)
     if (m.mtime) c.int.encode(state, m.mtime)
     if (m.version) c.int.encode(state, m.version)
+    if (m.writer) c.fixed32.encode(state, m.writer)
+    if (m.of) c.string.encode(state, m.of)
   },
   decode(state) {
     const r0 = c.uint.decode(state)
@@ -386,7 +422,9 @@ const encoding11 = {
       blob: (flags & 8) !== 0 ? encoding11_5.decode(state) : null,
       metadata: (flags & 16) !== 0 ? c.buffer.decode(state) : null,
       mtime: (flags & 32) !== 0 ? c.int.decode(state) : 0,
-      version: (flags & 64) !== 0 ? c.int.decode(state) : 0
+      version: (flags & 64) !== 0 ? c.int.decode(state) : 0,
+      writer: (flags & 128) !== 0 ? c.fixed32.decode(state) : null,
+      of: (flags & 256) !== 0 ? c.string.decode(state) : null
     }
   }
 }

@@ -1121,6 +1121,32 @@ test('the blob index answers while any entry still points at a blob', async (t) 
   }
 })
 
+test('entries record who wrote them, and a conflicted copy what it lost to', async (t) => {
+  const bee = await create(t)
+  const bee2 = await create(t, { key: bee.key })
+
+  await bee.addWriter(bee2.localKey)
+  await replicateAndSync(bee.auto, bee2.auto)
+
+  await bee.put('/hello.txt', b4a.from('from bee'))
+  await bee2.put('/hello.txt', b4a.from('from bee2'))
+  await bee2.put('/other.txt', b4a.from('other'))
+
+  await replicateAndSync(bee.auto, bee2.auto)
+
+  t.alike((await bee.entry('/other.txt')).value.writer, bee2.localKey)
+  t.is((await bee.entry('/other.txt')).value.of, null)
+
+  const [copy, hello] = await collect(bee.list())
+  const winner = hello.value.writer
+  const loser = b4a.equals(winner, bee.localKey) ? bee2.localKey : bee.localKey
+
+  t.ok(copy.key.startsWith('/hello (conflicted copy from'))
+  t.is(copy.value.of, '/hello.txt')
+  t.alike(copy.value.writer, loser)
+  t.alike(await collect(bee2.list()), [copy, hello, await bee.entry('/other.txt')])
+})
+
 function sortByKey(writers) {
   return writers.sort((a, b) => b4a.compare(a.key, b.key))
 }

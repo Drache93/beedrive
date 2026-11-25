@@ -323,7 +323,15 @@ class Beedrive extends ReadyResource {
     const node = {
       seq: (existing?.seq || 0) + 1,
       key,
-      value: { executable, linkname, blob, blobs: source, metadata }
+      value: {
+        executable,
+        linkname,
+        blob,
+        blobs: source,
+        metadata,
+        writer: this.localKey,
+        of: null
+      }
     }
 
     return { op, node }

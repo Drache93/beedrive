@@ -117,6 +117,16 @@
           "name": "version",
           "type": "int",
           "version": 1
+        },
+        {
+          "name": "writer",
+          "type": "fixed32",
+          "version": 1
+        },
+        {
+          "name": "of",
+          "type": "string",
+          "version": 1
         }
       ]
     },
