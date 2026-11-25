@@ -9,7 +9,9 @@
       "type": 1,
       "version": 1,
       "versionField": "recordVersion",
-      "indexes": [],
+      "indexes": [
+        "@beedrive/files-by-blob"
+      ],
       "schema": "@beedrive/file",
       "derived": false,
       "key": [
@@ -44,6 +46,31 @@
         "key"
       ],
       "trigger": null
+    },
+    {
+      "name": "files-by-blob",
+      "namespace": "beedrive",
+      "id": 3,
+      "type": 2,
+      "version": 1,
+      "collection": "@beedrive/files",
+      "unique": false,
+      "deprecated": false,
+      "key": {
+        "type": {
+          "fields": [
+            {
+              "name": "blobs",
+              "type": "fixed32"
+            },
+            {
+              "name": "blockOffset",
+              "type": "uint"
+            }
+          ]
+        },
+        "map": "blobRef"
+      }
     }
   ]
 }

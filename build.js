@@ -119,6 +119,8 @@ const db = HyperDB.from(SCHEMA_DIR, DB_DIR, { import: false })
 {
   const ns = db.namespace('beedrive')
 
+  ns.require('./spec/helpers.js')
+
   ns.collections.register({
     name: 'files',
     schema: '@beedrive/file',
@@ -138,6 +140,23 @@ const db = HyperDB.from(SCHEMA_DIR, DB_DIR, { import: false })
     schema: '@beedrive/writer',
     key: ['key'],
     versionField: 'recordVersion'
+  })
+
+  // mapped, since an entry without a blob has no row, and not unique, since two entries can
+  // share one blob
+  ns.indexes.register({
+    name: 'files-by-blob',
+    collection: '@beedrive/files',
+    unique: false,
+    key: {
+      type: {
+        fields: [
+          { name: 'blobs', type: 'fixed32' },
+          { name: 'blockOffset', type: 'uint' }
+        ]
+      },
+      map: 'blobRef'
+    }
   })
 }
 HyperDB.toDisk(db)

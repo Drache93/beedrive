@@ -50,9 +50,8 @@ into one of them:
 - Creating a drive appends a **genesis** op holding the creator's blobs core key. That is the
   drive's content core — `drive.blobs` / `drive.contentKey` — and it is how a peer holding only
   the drive key finds content before reading any entry.
-- Every other writer writes bytes to its own core, and its entries carry `value.blobs` with that
-  core's key. `value.blobs` is `null` when the blob lives in the drive's content core, so a
-  single-writer drive looks exactly like a Hyperdrive on disk.
+- Every other writer writes bytes to its own core. Every entry with a blob carries `value.blobs`,
+  the key of the core its blob lives in, the drive's content core included.
 
 Hyperblobs is single writer, so blobs are **never copied between writers** — a read resolves the
 entry's content core and reads from it. This means a blob is only readable while its author's
@@ -206,7 +205,7 @@ yet.
     executable,
     linkname,
     blob,     // { blockOffset, blockLength, byteOffset, byteLength, blockMap }
-    blobs,    // content core key, null when it is the drive's content core
+    blobs,    // key of the core the blob lives in, null when there is no blob
     metadata
   }
 }
@@ -249,7 +248,7 @@ Write an entry without writing bytes.
   executable: false,
   linkname: null,
   blob: null,  // pointer from an existing entry
-  blobs: null, // content core for that pointer, inherited from the existing entry when omitted
+  blobs: null, // content core for that pointer, else the existing entry's, else the drive's
   metadata: null
 }
 ```

@@ -300,12 +300,7 @@ class Beedrive extends ReadyResource {
   // a blob pointer only means anything together with the core it was written to,
   // so an entry that keeps its blob keeps its content core
   async _contentSource(blobs, existing) {
-    const key = blobs || existing?.value.blobs || null
-    if (key === null) return null
-
-    const drive = await this._resolveBlobs()
-
-    return b4a.equals(key, drive.core.key) ? null : key
+    return blobs || existing?.value.blobs || (await this._resolveBlobs()).core.key
   }
 
   async _putOp(name, opts, existing) {

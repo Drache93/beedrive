@@ -6,6 +6,8 @@ const { version, getEncoding, setVersion } = require('./messages.js')
 
 const versions = { schema: version, db: 1 }
 
+const helpers0 = require('../helpers.js')
+
 // '@beedrive/files' collection key
 const collection0_key = new IndexEncoder([
   IndexEncoder.STRING
@@ -191,6 +193,62 @@ const collection2 = {
   decodedVersion: 0
 }
 
+// '@beedrive/files-by-blob' collection key
+const index3_key = new IndexEncoder([
+  IndexEncoder.BUFFER,
+  IndexEncoder.UINT,
+  IndexEncoder.STRING
+], { prefix: 3 })
+
+// '@beedrive/files-by-blob' has the following schema defined key map
+const index3_map = helpers0.blobRef
+
+function index3_indexify (record) {
+  const arr = []
+
+  const a0 = record.blobs
+  if (a0 === undefined) return arr
+  arr.push(a0)
+
+  const a1 = record.blockOffset
+  if (a1 === undefined) return arr
+  arr.push(a1)
+
+  return arr
+}
+
+// '@beedrive/files-by-blob'
+const index3 = {
+  name: '@beedrive/files-by-blob',
+  version: 1,
+  id: 3,
+  encodeKey (record) {
+    return index3_key.encode(index3_indexify(record))
+  },
+  encodeKeyRange ({ gt, lt, gte, lte } = {}) {
+    return index3_key.encodeRange({
+      gt: gt ? index3_indexify(gt) : null,
+      lt: lt ? index3_indexify(lt) : null,
+      gte: gte ? index3_indexify(gte) : null,
+      lte: lte ? index3_indexify(lte) : null
+    })
+  },
+  encodeValue: (record) => index3.collection.encodeKey(record),
+  encodeIndexKeys (record, context) {
+    const mapped = index3_map(record, context)
+    const keys = new Array(mapped.length)
+    for (let i = 0; i < mapped.length; i++) {
+      const mappedRecord = mapped[i]
+      keys[i] = index3_key.encode([mappedRecord.blobs, mappedRecord.blockOffset, record.key])
+    }
+    return keys
+  },
+  reconstruct: (keyBuf, valueBuf) => valueBuf,
+  offset: collection0.indexes.length,
+  collection: collection0
+}
+collection0.indexes.push(index3)
+
 const collections = [
   collection0,
   collection1,
@@ -198,6 +256,7 @@ const collections = [
 ]
 
 const indexes = [
+  index3
 ]
 
 module.exports = { versions, collections, indexes, resolveCollection, resolveIndex }
@@ -213,6 +272,7 @@ function resolveCollection (name) {
 
 function resolveIndex (name) {
   switch (name) {
+    case '@beedrive/files-by-blob': return index3
     default: return null
   }
 }

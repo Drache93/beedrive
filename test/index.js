@@ -868,6 +868,7 @@ test('invalid ops are skipped the same on every peer and the next op applies', a
       blob: { ...blob, blockOffset: Number.MAX_SAFE_INTEGER }
     }),
     envelope.encode('@beedrive/put', { key: '/meta', metadata: b4a.from('{not json') }),
+    envelope.encode('@beedrive/put', { key: '/coreless', blob }),
     envelope.encode('@beedrive/add-writer', { key: b4a.alloc(31) })
   ]
 
@@ -1082,6 +1083,42 @@ test('two admins removing each other at once leave one admin', async (t) => {
   t.is(writers[0].admin, true)
   t.alike(await collect(bee2.listWriters()), writers)
   t.is(bee.writable !== bee2.writable, true, 'exactly one of them is still a writer')
+})
+
+test('every entry with a blob names its core, the drive content core included', async (t) => {
+  const bee = await create(t)
+
+  await bee.put('/hello.txt', b4a.from('hello'))
+  await bee.symlink('/link.txt', '/hello.txt')
+
+  t.alike((await bee.entry('/hello.txt')).value.blobs, bee.contentKey)
+  t.is((await bee.entry('/link.txt')).value.blobs, null)
+})
+
+test('the blob index answers while any entry still points at a blob', async (t) => {
+  const bee = await create(t)
+  const reader = await create(t, { key: bee.key })
+
+  await bee.put('/a.txt', b4a.from('shared'))
+  await bee.symlink('/link.txt', '/a.txt')
+
+  const a = await bee.entry('/a.txt')
+  await bee.putEntry('/b.txt', { blob: a.value.blob })
+
+  const ref = { blobs: bee.contentKey, blockOffset: a.value.blob.blockOffset }
+
+  await bee.del('/a.txt')
+  t.ok(await referenced(bee, ref), '/b.txt still points at it')
+
+  await replicateAndSync(bee.auto, reader.auto)
+  t.ok(await referenced(reader, ref), 'and the index replicates with the view')
+
+  await bee.del('/b.txt')
+  t.absent(await referenced(bee, ref), 'nothing points at it once both are gone')
+
+  async function referenced(drive, ref) {
+    return (await drive.db.findOne('@beedrive/files-by-blob', { gte: ref, lte: ref })) !== null
+  }
 })
 
 function sortByKey(writers) {
