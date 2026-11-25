@@ -109,7 +109,19 @@ This writer's own content Hyperblobs. The same instance as `drive.blobs` on the 
 
 #### `drive.writable`
 
-Whether this drive can append ops.
+Whether this drive can append ops. `false` once the drive needs an upgrade.
+
+#### `drive.interrupted`
+
+`null`, or the reason the drive stopped applying: `{ version }` when it met an upgrade to a format
+version this build does not support, `{ format }` for an op in a newer op format.
+
+#### `drive.on('upgrade-needed', reason)`
+
+Emitted when the drive meets an op this build cannot apply, with the same reason as
+`drive.interrupted`. The drive stops applying there and goes read only: reads keep working on the
+view as it was, and every write throws `UPGRADE_NEEDED`. Opening the same storage with a build that
+supports the version carries on from there. Emitted again on every open until then.
 
 #### `drive.version`
 

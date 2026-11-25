@@ -812,6 +812,54 @@ class NewerVersionDrive extends Beedrive {
   }
 }
 
+test('an older peer goes read only at an upgrade and catches up on a newer build', async (t) => {
+  const dir = await tmp()
+  const bee = await open(t, dir)
+  const newer = await create(t, { key: bee.key }, NewerVersionDrive)
+
+  await bee.addWriter(newer.localKey)
+  await replicateAndSync(bee.auto, newer.auto)
+
+  const done = replicate(bee.auto, newer.auto)
+
+  const needed = new Promise((resolve) => bee.once('upgrade-needed', resolve))
+
+  await newer.upgrade(2)
+  await newer.put('/after.txt', b4a.from('after'))
+
+  t.alike(await needed, { version: 2 })
+  t.alike(bee.interrupted, { version: 2 })
+  t.is(bee.writable, false)
+  await t.exception(bee.put('/local.txt', b4a.from('local')), /UPGRADE_NEEDED/)
+
+  const batch = bee.batch()
+  await batch.symlink('/link.txt', '/after.txt')
+  await t.exception(batch.flush(), /UPGRADE_NEEDED/)
+
+  await sync(newer.auto)
+  await done()
+  await bee.close()
+
+  const again = await open(t, dir, { key: bee.key })
+  const replayed = new Promise((resolve) => again.once('upgrade-needed', resolve))
+  await again.update()
+
+  t.alike(await replayed, { version: 2 }, 'a reopen on the old build stops at the upgrade again')
+  t.is(again.writable, false)
+  await again.close()
+
+  const upgraded = await open(t, dir, { key: bee.key }, NewerVersionDrive)
+  await upgraded.update()
+
+  t.is(await upgraded.getFormatVersion(), 2)
+  t.is(upgraded.writable, true)
+  t.ok(await upgraded.exists('/after.txt'))
+  t.absent(await upgraded.exists('/local.txt'), 'the write refused while interrupted never landed')
+
+  await upgraded.put('/local.txt', b4a.from('local'))
+  t.ok(await upgraded.exists('/local.txt'))
+})
+
 // a build that understands format 2 ops, which carry nothing format 1 sees
 class NewerFormatDrive extends Beedrive {
   _applyBee(nodes, view, host) {
@@ -824,6 +872,16 @@ async function collect(stream) {
   const all = []
   for await (const item of stream) all.push(item)
   return all
+}
+
+async function open(t, dir, opts = {}, Drive = Beedrive) {
+  const bee = new Drive(new Corestore(dir), opts)
+
+  t.teardown(() => bee.close())
+
+  await bee.ready()
+
+  return bee
 }
 
 async function create(t, opts = {}, Drive = Beedrive) {

@@ -32,6 +32,7 @@ class Beedrive extends ReadyResource {
     this.store = store
     this.blobs = null
     this.local = null
+    this.interrupted = null
 
     this._router = new Router()
     this._blobs = new Map()
@@ -49,6 +50,9 @@ class Beedrive extends ReadyResource {
       apply: this._applyBee.bind(this),
       update: this._updateBee.bind(this)
     })
+
+    // before ready, so a reopen that meets the same op again is seen too
+    this.auto.on('interrupt', this._oninterrupt.bind(this))
 
     registerRoutes(this._router)
   }
@@ -82,7 +86,7 @@ class Beedrive extends ReadyResource {
   }
 
   get writable() {
-    return this.auto.writable
+    return this.interrupted === null && this.auto.writable
   }
 
   // autobee linearizes, so there is no single number to count - a version is a view head
@@ -103,6 +107,12 @@ class Beedrive extends ReadyResource {
     if (this._created) await this._appendGenesis()
 
     await this._resolveBlobs()
+  }
+
+  // autobee stops applying but keeps taking appends it will never flush, so we refuse them
+  _oninterrupt(reason) {
+    this.interrupted = reason
+    this.emit('upgrade-needed', reason)
   }
 
   async _close() {
@@ -229,6 +239,10 @@ class Beedrive extends ReadyResource {
 
   // refuses an op the stored version does not have, so it never lands in our log
   async _append(ops) {
+    if (this.interrupted !== null) {
+      throw BeedriveError.UPGRADE_NEEDED('The drive needs a newer build to apply its ops')
+    }
+
     const version = await storedVersion(this.db)
 
     for (const op of [].concat(ops)) {
