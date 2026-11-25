@@ -333,18 +333,25 @@ const encoding7 = {
 // @beedrive/patch-edit
 const encoding8 = {
   preencode(state, m) {
-    state.end++ // max flag is 8 so always one byte
+    state.end++ // max flag is 16 so always one byte
 
     if (m.anchor) c.string.preencode(state, m.anchor)
     if (m.set) c.string.preencode(state, m.set)
+    if (m.path) c.string.preencode(state, m.path)
   },
   encode(state, m) {
-    const flags = (m.anchor ? 1 : 0) | (m.after ? 2 : 0) | (m.set ? 4 : 0) | (m.remove ? 8 : 0)
+    const flags =
+      (m.anchor ? 1 : 0) |
+      (m.after ? 2 : 0) |
+      (m.set ? 4 : 0) |
+      (m.remove ? 8 : 0) |
+      (m.path ? 16 : 0)
 
     c.uint.encode(state, flags)
 
     if (m.anchor) c.string.encode(state, m.anchor)
     if (m.set) c.string.encode(state, m.set)
+    if (m.path) c.string.encode(state, m.path)
   },
   decode(state) {
     const flags = c.uint.decode(state)
@@ -353,7 +360,8 @@ const encoding8 = {
       anchor: (flags & 1) !== 0 ? c.string.decode(state) : null,
       after: (flags & 2) !== 0,
       set: (flags & 4) !== 0 ? c.string.decode(state) : null,
-      remove: (flags & 8) !== 0
+      remove: (flags & 8) !== 0,
+      path: (flags & 16) !== 0 ? c.string.decode(state) : null
     }
   }
 }

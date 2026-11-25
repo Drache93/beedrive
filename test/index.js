@@ -1317,6 +1317,67 @@ test('a patch of several files applies to all of them or none', async (t) => {
   t.is(b4a.toString(await bee.get('/a.md')), 'A', 'b would pass the cap, so a is not edited either')
 })
 
+test('patch sets and removes keys of an inline JSON file by JSON Pointer', async (t) => {
+  const bee = await create(t)
+
+  const card = { title: 'Card', meta: { done: false, 'a/b': 1 }, tags: ['x'] }
+  await bee.put('/card.json', b4a.from(JSON.stringify(card)), { inline: 'json' })
+
+  t.is((await bee.entry('/card.json')).value.inline.type, 'json')
+
+  await bee.patch('/card.json', [
+    { path: '/meta/done', set: true },
+    { path: '/meta/a~1b', set: null },
+    { path: '/owner', set: { name: 'ada' } },
+    { path: '/tags/0', set: 'y' },
+    { path: '/gone/key', set: 1 },
+    { path: '/__proto__', set: { polluted: true } }
+  ])
+
+  const json = JSON.parse(b4a.toString(await bee.get('/card.json')))
+
+  t.alike(json.meta, { done: true })
+  t.alike(json.owner, { name: 'ada' })
+  t.alike(json.tags, ['x'], 'array positions are never edited')
+  t.absent(json.gone, 'an edit whose parent is gone is dropped')
+  t.alike(Object.getOwnPropertyDescriptor(json, '__proto__').value, { polluted: true })
+  t.absent({}.polluted)
+})
+
+test('two offline writers set different keys of one JSON file and both hold', async (t) => {
+  const bee = await create(t)
+  const bee2 = await create(t, { key: bee.key })
+
+  await bee.addWriter(bee2.localKey)
+  await bee.put('/card.json', b4a.from('{"title":"Card","done":false}'), { inline: 'json' })
+  await replicateAndSync(bee.auto, bee2.auto)
+
+  await bee.patch('/card.json', [{ path: '/title', set: 'Renamed' }])
+  await bee2.patch('/card.json', [{ path: '/done', set: true }])
+
+  const done = replicate(bee.auto, bee2.auto)
+  t.teardown(done)
+  await sync(bee.auto, bee2.auto)
+
+  const expected = { title: 'Renamed', done: true }
+
+  t.alike(JSON.parse(b4a.toString(await bee.get('/card.json'))), expected)
+  t.alike(JSON.parse(b4a.toString(await bee2.get('/card.json'))), expected)
+  t.alike(await keys(bee), ['/card.json'], 'no conflicted copy')
+})
+
+test('an inline JSON file that does not hold JSON is skipped', async (t) => {
+  const bee = await create(t)
+
+  await bee.auto.append(
+    envelope.encode('@beedrive/put', { key: '/bad.json', inline: 2, data: b4a.from('{nope') })
+  )
+  await bee.put('/next.json', b4a.from('[]'), { inline: 'json' })
+
+  t.is(await bee.exists('/bad.json'), false)
+  t.is(await bee.exists('/next.json'), true)
+})
+
 function sortByKey(writers) {
   return writers.sort((a, b) => b4a.compare(a.key, b.key))
 }

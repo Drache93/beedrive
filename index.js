@@ -329,6 +329,9 @@ class Beedrive extends ReadyResource {
       throw BeedriveError.INLINE_TOO_LARGE(`An inline file holds at most ${MAX_INLINE} bytes`)
     }
 
+    // a JSON file holds one JSON value, so this throws on anything else
+    if (inline !== null && inline.type === 'json') JSON.parse(b4a.toString(inline.data))
+
     const key = std(name, false)
     const source = blob === null ? null : await this._contentSource(blobs, existing)
 
@@ -476,7 +479,8 @@ class Beedrive extends ReadyResource {
     if (!this.opened) await this.ready()
 
     if (inline) {
-      return this.putEntry(name, { executable, metadata, inline: { type: 'text', data: buf } })
+      const type = inline === 'json' ? 'json' : 'text'
+      return this.putEntry(name, { executable, metadata, inline: { type, data: buf } })
     }
 
     this._pin()

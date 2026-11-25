@@ -313,6 +313,11 @@
           "name": "remove",
           "type": "bool",
           "version": 1
+        },
+        {
+          "name": "path",
+          "type": "string",
+          "version": 1
         }
       ]
     },

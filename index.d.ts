@@ -31,7 +31,7 @@ declare module 'beedrive' {
   }
 
   export interface Inline {
-    type: 'text'
+    type: 'text' | 'json'
     data: Uint8Array
   }
 
@@ -40,7 +40,7 @@ declare module 'beedrive' {
   export interface PutOptions {
     executable?: boolean
     metadata?: any
-    inline?: boolean
+    inline?: boolean | 'json'
   }
 
   export interface PutEntryOptions {

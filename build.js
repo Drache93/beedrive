@@ -107,7 +107,8 @@ const schema = Hyperschema.from(SCHEMA_DIR, { import: false })
       { name: 'anchor', type: 'string' },
       { name: 'after', type: 'bool' },
       { name: 'set', type: 'string' },
-      { name: 'remove', type: 'bool' }
+      { name: 'remove', type: 'bool' },
+      { name: 'path', type: 'string' }
     ]
   })
 

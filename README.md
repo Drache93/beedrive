@@ -239,14 +239,15 @@ itself cannot be read.
 {
   executable: false,
   metadata: null, // any JSON-serialisable value
-  inline: false // store the bytes in the entry itself instead of a blob, up to 64 KB
+  inline: false // true or 'json' to store the bytes in the entry itself, up to 64 KB
 }
 ```
 
 An inline file lives in the drive's view, so every peer can read it without the writer's blobs
 core, and it reads the same as any other: `get`, `createReadStream`, `entry` and `mirror` do not
 tell the two apart. Its `entry.value.blob` reports the size and holds no blocks, and
-`entry.value.inline` is `{ type: 'text', data }`. Over 64 KB `put` throws `INLINE_TOO_LARGE`.
+`entry.value.inline` is `{ type, data }`, with `type` `'text'` or `'json'`. An inline JSON file
+holds one JSON value. Over 64 KB `put` throws `INLINE_TOO_LARGE`.
 
 #### `await drive.putEntry(name, [options])`
 
@@ -278,6 +279,22 @@ await drive.patch('/note.md', [
   { anchor: 'stale line', set: null } // delete the line
 ])
 ```
+
+An inline JSON file takes path edits instead, by
+[JSON Pointer](https://datatracker.ietf.org/doc/html/rfc6901): `set` is the new value, or `null` to
+remove the key. Two writers setting different keys of one record both keep their change.
+
+```js
+await drive.patch('/card.json', [
+  { path: '/title', set: 'Renamed' },
+  { path: '/meta/done', set: true },
+  { path: '/draft', set: null }
+])
+```
+
+Edits never address array positions: a path through an array is dropped, so order items by a key
+on each item instead of their index, and concurrent moves do not fight. A path whose parent is gone
+is dropped too. The file is stored as compact JSON after its first edit.
 
 An edit whose anchor is gone, or a file that is missing or not inline, is dropped and the rest
 still apply. A `set` is one line, and an anchor cannot be an empty line. Edits set rather than
