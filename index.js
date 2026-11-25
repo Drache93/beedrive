@@ -345,14 +345,22 @@ class Beedrive extends ReadyResource {
     return { op, key }
   }
 
-  async addWriter(key) {
+  async addWriter(key, { admin = false } = {}) {
     if (!this.opened) await this.ready()
+
+    await this._requireAdmin()
 
     return this._append(
       envelope.encode('@beedrive/add-writer', {
-        key
+        key,
+        admin
       })
     )
+  }
+
+  async _requireAdmin() {
+    const writer = await this.db.get('@beedrive/writers', { key: this.localKey })
+    if (writer === null || !writer.admin) throw BeedriveError.NOT_ADMIN('Only an admin can do this')
   }
 
   // raises the drive to a newer format version, for every peer, for good
@@ -367,6 +375,8 @@ class Beedrive extends ReadyResource {
         `This build supports up to format version ${this._maxVersion}`
       )
     }
+
+    await this._requireAdmin()
 
     return this._append([
       envelope.encode('@beedrive/upgrade', { version }),

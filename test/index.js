@@ -716,7 +716,7 @@ test('upgrade raises the stored version on every peer and never lowers it', asyn
   const bee = await create(t, {}, NewerVersionDrive)
   const bee2 = await create(t, { key: bee.key }, NewerVersionDrive)
 
-  await bee.addWriter(bee2.localKey)
+  await bee.addWriter(bee2.localKey, { admin: true })
   await replicateAndSync(bee.auto, bee2.auto)
 
   await bee2.upgrade(2)
@@ -744,7 +744,7 @@ test('an upgrade past this build interrupts apply', async (t) => {
   const bee = await create(t)
   const newer = await create(t, { key: bee.key }, NewerVersionDrive)
 
-  await bee.addWriter(newer.localKey)
+  await bee.addWriter(newer.localKey, { admin: true })
   await replicateAndSync(bee.auto, newer.auto)
 
   const done = replicate(bee.auto, newer.auto)
@@ -770,7 +770,7 @@ test('migrate runs the steps of an upgrade in its own batch, on every peer', asy
   const bee = await create(t, {}, NewerVersionDrive)
   const bee2 = await create(t, { key: bee.key }, NewerVersionDrive)
 
-  await bee.addWriter(bee2.localKey)
+  await bee.addWriter(bee2.localKey, { admin: true })
   await replicateAndSync(bee.auto, bee2.auto)
 
   // a migrate with no upgrade before it in its batch is skipped
@@ -797,7 +797,7 @@ test('an older peer goes read only at an upgrade and catches up on a newer build
   const bee = await open(t, dir)
   const newer = await create(t, { key: bee.key }, NewerVersionDrive)
 
-  await bee.addWriter(newer.localKey)
+  await bee.addWriter(newer.localKey, { admin: true })
   await replicateAndSync(bee.auto, newer.auto)
 
   const done = replicate(bee.auto, newer.auto)
@@ -922,6 +922,78 @@ test('an added writer is recorded on every peer, once', async (t) => {
   t.alike(await collect(bee.listWriters()), writers)
   t.alike(await collect(bee2.listWriters()), writers)
   t.is(bee2.writable, true)
+})
+
+test('an admin makes another writer an admin, who can then add writers', async (t) => {
+  const bee = await create(t)
+  const bee2 = await create(t, { key: bee.key })
+  const bee3 = await create(t, { key: bee.key })
+
+  const done = replicate(bee.auto, bee2.auto, bee3.auto)
+  t.teardown(done)
+
+  await bee.addWriter(bee2.localKey)
+  await sync(bee.auto, bee2.auto, bee3.auto)
+
+  await bee.addWriter(bee2.localKey, { admin: true })
+  await sync(bee.auto, bee2.auto, bee3.auto)
+
+  await bee2.addWriter(bee3.localKey)
+  await sync(bee.auto, bee2.auto, bee3.auto)
+
+  t.is(bee3.writable, true)
+  t.alike(
+    await collect(bee3.listWriters()),
+    sortByKey([
+      { key: bee.localKey, admin: true },
+      { key: bee2.localKey, admin: true },
+      { key: bee3.localKey, admin: false }
+    ])
+  )
+
+  // adding an admin again as a plain writer does not demote it
+  await bee.addWriter(bee2.localKey)
+  await sync(bee.auto, bee2.auto, bee3.auto)
+  t.ok(
+    (await collect(bee.listWriters())).every((w) => !b4a.equals(w.key, bee2.localKey) || w.admin)
+  )
+})
+
+test('a writer that is not an admin cannot add writers or upgrade', async (t) => {
+  const bee = await create(t, {}, NewerVersionDrive)
+  const bee2 = await create(t, { key: bee.key }, NewerVersionDrive)
+  const bee3 = await create(t, { key: bee.key }, NewerVersionDrive)
+
+  const done = replicate(bee.auto, bee2.auto, bee3.auto)
+  t.teardown(done)
+
+  await bee.addWriter(bee2.localKey)
+  await sync(bee.auto, bee2.auto, bee3.auto)
+
+  await t.exception(bee2.addWriter(bee3.localKey), /NOT_ADMIN/)
+  await t.exception(bee2.upgrade(2), /NOT_ADMIN/)
+
+  // and the same ops appended past the local check are skipped on every peer
+  await bee2.auto.append(envelope.encode('@beedrive/add-writer', { key: bee3.localKey }))
+  await bee2.auto.append(
+    envelope.encode('@beedrive/add-writer', { key: bee2.localKey, admin: true })
+  )
+  await bee2.auto.append([
+    envelope.encode('@beedrive/upgrade', { version: 2 }),
+    envelope.encode('@beedrive/migrate', { from: 1, to: 2 })
+  ])
+  await sync(bee.auto, bee2.auto, bee3.auto)
+
+  t.is(bee3.writable, false)
+  t.is(await bee.getFormatVersion(), 1)
+  t.alike(
+    await collect(bee.listWriters()),
+    sortByKey([
+      { key: bee.localKey, admin: true },
+      { key: bee2.localKey, admin: false }
+    ])
+  )
+  t.alike(bee.auto.system.hash, bee2.auto.system.hash)
 })
 
 function sortByKey(writers) {

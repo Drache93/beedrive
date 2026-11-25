@@ -263,15 +263,21 @@ const encoding6 = {
 const encoding7 = {
   preencode(state, m) {
     c.buffer.preencode(state, m.key)
+    state.end++ // max flag is 1 so always one byte
   },
   encode(state, m) {
+    const flags = m.admin ? 1 : 0
+
     c.buffer.encode(state, m.key)
+    c.uint.encode(state, flags)
   },
   decode(state) {
     const r0 = c.buffer.decode(state)
+    const flags = c.uint.decode(state)
 
     return {
-      key: r0
+      key: r0,
+      admin: (flags & 1) !== 0
     }
   }
 }

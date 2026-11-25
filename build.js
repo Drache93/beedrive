@@ -89,7 +89,10 @@ const schema = Hyperschema.from(SCHEMA_DIR, { import: false })
 
   ns.register({
     name: 'add-writer-request',
-    fields: [{ name: 'key', type: 'buffer', required: true }]
+    fields: [
+      { name: 'key', type: 'buffer', required: true },
+      { name: 'admin', type: 'bool' }
+    ]
   })
 
   ns.register({

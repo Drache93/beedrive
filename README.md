@@ -138,8 +138,8 @@ whose feature the stored version does not have, and a write that would append on
 
 #### `await drive.upgrade(version)`
 
-Raise the drive's format version, for every peer and for good. It never lowers it, and a version
-this build does not support throws `UNSUPPORTED`. The library never upgrades on its own: roll a
+Raise the drive's format version, for every peer and for good. Only an admin can. It never lowers
+it, and a version this build does not support throws `UNSUPPORTED`. The library never upgrades on its own: roll a
 new build out to every device first, then upgrade. A peer still on an older build stops applying
 at the upgrade until it is updated.
 
@@ -166,9 +166,12 @@ Pull the blobs of everything that changed since `version`.
 
 The underlying hyperdb view.
 
-#### `await drive.addWriter(key)`
+#### `await drive.addWriter(key, [options])`
 
-Add another writer by its `localKey`.
+Add another writer by its `localKey`, or with `{ admin: true }` make a writer an admin. Only an
+admin can, and anyone else gets a `NOT_ADMIN` error. Every peer checks the same against the drive
+as it was at that op, so an add from a writer that was not an admin by then does nothing. Adding
+never takes admin away.
 
 #### `const stream = drive.listWriters()`
 
