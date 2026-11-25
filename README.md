@@ -394,6 +394,11 @@ Drop one file's blocks from local storage.
 
 Drop every known content core's blocks from local storage.
 
+#### `await drive.reclaim()`
+
+Reclaim blobs superseded by drains that have already happened. This runs on its own a tick after
+each drain, so you only need it to make the timing deterministic.
+
 #### `const { blocks } = await drive.gc()`
 
 Sweep for blobs no entry points at and drop them from local storage. Returns the number of blocks
@@ -413,8 +418,9 @@ before their entry is appended.
 Replacing or deleting a file supersedes its blob. Autobee's `update` hook runs once per drain with
 the view heads that drain moved between, so the drive diffs the view (`db.changes({ from })`) and
 reads each changed key at the old head (`{ checkout: from }`) to see what its blob used to be.
-Anything that stopped being referenced is cleared from local storage there. Apply stays free of
-side effects, since it may be re-run.
+Anything that stopped being referenced is queued there and cleared a tick later — clearing inside
+the hook leaves the core unable to request blocks again, which stalls blob replication on a peer
+for good. Apply stays free of side effects, since it may be re-run.
 
 The diff is the net change between two view states, so an entry rewritten back to the blob it
 already had is not treated as superseded.

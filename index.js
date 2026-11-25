@@ -53,6 +53,8 @@ class Beedrive extends ReadyResource {
     this._encryptionKey = opts.encryptionKey || null
     this._version = opts.version || MIN_VERSION
     this._maxVersion = MAX_VERSION
+    this._superseded = []
+    this._reclaiming = null
 
     if (this._encryptionKey) opts = { ...opts, encrypted: true }
 
@@ -128,6 +130,9 @@ class Beedrive extends ReadyResource {
   }
 
   async _close() {
+    if (this._reclaiming) clearTimeout(this._reclaiming)
+    this._superseded = []
+
     for (const blobs of this._blobs.values()) await blobs.close()
     await this.auto.close()
   }
@@ -188,10 +193,10 @@ class Beedrive extends ReadyResource {
 
     const ours = await this._soleWriter()
 
-    let cleared = 0
+    let queued = 0
 
     for await (const change of view.db.changes({ from })) {
-      if (this.closing || cleared >= MAX_CLEARS_PER_UPDATE) break
+      if (this.closing || queued >= MAX_CLEARS_PER_UPDATE) break
       if (change.collection !== '@beedrive/files') continue
 
       const previous = await view.db.get(
@@ -203,7 +208,31 @@ class Beedrive extends ReadyResource {
       if (!previous || !previous.blob) continue
       if (change.type === 'insert' && sameBlob(previous, change.value)) continue
 
-      if (await this._clearSuperseded(previous, ours)) cleared++
+      this._superseded.push([previous, ours])
+      queued++
+    }
+
+    if (queued) this._scheduleReclaim()
+  }
+
+  // a clear inside this hook leaves the core unable to request blocks again, so
+  // superseded blobs are reclaimed once the drain has returned
+  _scheduleReclaim() {
+    if (this._reclaiming || this.closing) return
+
+    this._reclaiming = setTimeout(() => {
+      this._reclaiming = null
+      // a clear that fails only means the blocks stay on disk until gc() sweeps them
+      this._reclaimSuperseded().catch(noop)
+    }, 0)
+  }
+
+  async _reclaimSuperseded() {
+    while (this._superseded.length) {
+      if (this.closing) return
+
+      const [record, ours] = this._superseded.shift()
+      await this._clearSuperseded(record, ours)
     }
   }
 
@@ -630,6 +659,17 @@ class Beedrive extends ReadyResource {
 
   // clears every block of every content core that no entry points at, which also
   // reclaims blobs orphaned by conflicted copies and destroyed write streams
+  // superseded blobs are reclaimed a tick after the drain that superseded them,
+  // call this to make that deterministic
+  async reclaim() {
+    if (this._reclaiming) {
+      clearTimeout(this._reclaiming)
+      this._reclaiming = null
+    }
+
+    await this._reclaimSuperseded()
+  }
+
   async gc(opts) {
     if (!this.opened) await this.ready()
 
@@ -741,3 +781,5 @@ function mapIgnore(ignore) {
   const isIgnored = toIgnoreFunction(ignore)
   return (record) => (isIgnored(record.key) ? null : toNode(record))
 }
+
+function noop() {}

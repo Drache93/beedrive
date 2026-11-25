@@ -416,6 +416,7 @@ test('replacing a file clears the old blob on update', async (t) => {
   t.is(await bee.local.core.has(0, 3), true)
 
   await bee.put('/big.bin', b4a.alloc(2 * 64 * 1024, 'y'))
+  await bee.reclaim()
 
   t.is(bee.local.core.length, 5)
   t.is(await bee.local.core.has(0, 3), false)
@@ -431,6 +432,7 @@ test('deleting a file clears its blob on update', async (t) => {
 
   await bee.put('/big.bin', b4a.alloc(2 * 64 * 1024, 'x'))
   await bee.del('/big.bin')
+  await bee.reclaim()
 
   t.is(await bee.local.core.has(0, 2), false)
   t.is((await bee.gc()).blocks, 0)
@@ -595,6 +597,7 @@ test('checkout reads the drive as it was', async (t) => {
   )
 
   // the blob was superseded, but a sole writer clears it, so only the entry survives
+  await bee.reclaim()
   t.is(await old.has('/hello.txt'), false)
 })
 
@@ -1430,3 +1433,27 @@ async function create(t, opts = {}, Drive = Beedrive) {
 
   return bee
 }
+
+test('a reader keeps replicating blobs after a batch that supersedes one', async (t) => {
+  const bee = await create(t)
+  const reader = await create(t, { key: bee.key })
+
+  await bee.addWriter(reader.localKey)
+
+  const done = replicate(bee.auto, reader.auto)
+  t.teardown(() => done())
+
+  await bee.put('/one.txt', b4a.from('one'))
+  await sync(bee.auto, reader.auto)
+  t.is(b4a.toString(await reader.get('/one.txt'), 'utf-8'), 'one', 'reader holds the first blob')
+
+  // one batch that both supersedes a blob and writes a new one, as a rename does
+  const batch = bee.batch()
+  await batch.del('/one.txt')
+  await batch.put('/two.txt', b4a.from('two'))
+  await batch.flush()
+
+  await sync(bee.auto, reader.auto)
+
+  t.is(b4a.toString(await reader.get('/two.txt'), 'utf-8'), 'two', 'reader can still fetch blobs')
+})

@@ -240,6 +240,7 @@ declare module 'beedrive' {
       opts?: ListOptions
     ): Promise<Download>
     has(name: string): Promise<boolean>
+    reclaim(): Promise<void>
     clear(name: string, opts?: ClearOptions): Promise<{ blocks: number } | null>
     clearAll(opts?: ClearOptions): Promise<{ blocks: number } | null>
     gc(opts?: any): Promise<{ blocks: number }>
