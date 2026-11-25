@@ -54,6 +54,7 @@
   "homepage": "https://github.com/holepunchto/beedrive",
   "dependencies": {
     "autobee": "^2.0.0-rc.9",
+    "compact-encoding": "^3.7.1",
     "hyperblobs": "^2.12.1",
     "hypercore-errors": "^1.5.0",
     "hyperdb": "^6.8.0",

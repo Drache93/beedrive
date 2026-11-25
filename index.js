@@ -5,8 +5,9 @@ const HyperDB = require('hyperdb')
 const MirrorDrive = require('mirror-drive')
 const b4a = require('b4a')
 
-const { Router, encode } = require('./spec/hyperdispatch/index.js')
+const { Router } = require('./spec/hyperdispatch/index.js')
 const DatabaseSpec = require('./spec/hyperdb/index.js')
+const envelope = require('./lib/envelope.js')
 const registerRoutes = require('./lib/routes.js')
 const Batch = require('./lib/batch.js')
 const Checkout = require('./lib/checkout.js')
@@ -129,7 +130,10 @@ class Beedrive extends ReadyResource {
           tx
         }
 
-        await this._router.dispatch(node.value, ctx)
+        const { format, message } = envelope.decode(node.value)
+        if (format > envelope.FORMAT) host.interrupt({ format })
+
+        await this._router.dispatch(message, ctx)
       }
     } catch (err) {
       await tx.close()
@@ -199,7 +203,7 @@ class Beedrive extends ReadyResource {
     if (drive) return
 
     return this.auto.append(
-      encode('@beedrive/genesis', {
+      envelope.encode('@beedrive/genesis', {
         blobs: this.local.core.key
       })
     )
@@ -263,7 +267,7 @@ class Beedrive extends ReadyResource {
     const key = std(name, false)
     const source = blob === null ? null : await this._contentSource(blobs, existing)
 
-    const op = encode('@beedrive/put', {
+    const op = envelope.encode('@beedrive/put', {
       key,
       blobs: source,
       blob,
@@ -286,7 +290,7 @@ class Beedrive extends ReadyResource {
   _delOp(name, existing) {
     const key = std(name, false)
 
-    const op = encode('@beedrive/del', {
+    const op = envelope.encode('@beedrive/del', {
       key,
       mtime: Date.now(),
       prevVersion: existing?.seq
@@ -299,7 +303,7 @@ class Beedrive extends ReadyResource {
     if (!this.opened) await this.ready()
 
     return this.auto.append(
-      encode('@beedrive/add-writer', {
+      envelope.encode('@beedrive/add-writer', {
         key
       })
     )

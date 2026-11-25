@@ -4,6 +4,7 @@ const tmp = require('test-tmp')
 const Corestore = require('corestore')
 const Localdrive = require('localdrive')
 const b4a = require('b4a')
+const c = require('compact-encoding')
 const Beedrive = require('..')
 const createTestnet = require('hyperdht/testnet')
 const { replicate, sync, replicateAndSync, swarm } = require('./helpers')
@@ -674,16 +675,48 @@ test('encrypted drive reads blobs across writers', async (t) => {
   t.is(b4a.toString(await bee.get('/from-bee2.txt'), 'utf-8'), 'secret from bee2')
 })
 
+test('an op in a newer format interrupts apply on an older peer', async (t) => {
+  const bee = await create(t)
+  const newer = await create(t, { key: bee.key }, NewerFormatDrive)
+
+  await bee.addWriter(newer.localKey)
+  await replicateAndSync(bee.auto, newer.auto)
+
+  await newer.put('/before.txt', b4a.from('before'))
+  await replicateAndSync(bee.auto, newer.auto)
+
+  const done = replicate(bee.auto, newer.auto)
+  t.teardown(done)
+
+  const interrupted = new Promise((resolve) => bee.auto.once('interrupt', resolve))
+
+  await newer.auto.append(b4a.concat([c.encode(c.uint, 2), b4a.from('from a newer format')]))
+  await newer.put('/after.txt', b4a.from('after'))
+
+  t.alike(await interrupted, { format: 2 })
+  t.ok(await newer.exists('/after.txt'), 'the newer peer carries on')
+  t.ok(await bee.exists('/before.txt'))
+  t.absent(await bee.exists('/after.txt'), 'the older peer stops before the op')
+})
+
+// a build that understands format 2 ops, which carry nothing format 1 sees
+class NewerFormatDrive extends Beedrive {
+  _applyBee(nodes, view, host) {
+    const known = nodes.filter((node) => c.decode(c.uint, node.value.subarray(0, 1)) === 1)
+    return super._applyBee(known, view, host)
+  }
+}
+
 async function collect(stream) {
   const all = []
   for await (const item of stream) all.push(item)
   return all
 }
 
-async function create(t, opts = {}) {
+async function create(t, opts = {}, Drive = Beedrive) {
   const dir = await tmp()
   const store = new Corestore(dir)
-  const bee = new Beedrive(store, opts)
+  const bee = new Drive(store, opts)
 
   t.teardown(() => bee.close())
 
