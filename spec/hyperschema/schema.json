@@ -127,6 +127,16 @@
           "name": "of",
           "type": "string",
           "version": 1
+        },
+        {
+          "name": "inline",
+          "type": "uint",
+          "version": 1
+        },
+        {
+          "name": "data",
+          "type": "buffer",
+          "version": 1
         }
       ]
     },
@@ -221,6 +231,16 @@
         {
           "name": "linkname",
           "type": "string",
+          "version": 1
+        },
+        {
+          "name": "inline",
+          "type": "uint",
+          "version": 1
+        },
+        {
+          "name": "data",
+          "type": "buffer",
           "version": 1
         }
       ]

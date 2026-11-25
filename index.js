@@ -15,8 +15,18 @@ const Download = require('./lib/download.js')
 const BeedriveError = require('./lib/errors.js')
 const { MIN_VERSION, MAX_VERSION, OPS, supports } = require('./lib/version.js')
 const { isAdmin, otherAdmin } = require('./lib/writers.js')
+const { MAX_INLINE } = require('./lib/valid.js')
 const { std, prefixRange, keyRange, toIgnoreFunction } = require('./lib/paths.js')
-const { toNode, encodeMetadata, follow, read, sameBlob, has } = require('./lib/entry.js')
+const {
+  INLINE_TYPES,
+  toNode,
+  inlineBlob,
+  encodeMetadata,
+  follow,
+  read,
+  sameBlob,
+  has
+} = require('./lib/entry.js')
 const {
   createReadStream,
   createWriteStream,
@@ -304,7 +314,19 @@ class Beedrive extends ReadyResource {
   }
 
   async _putOp(name, opts, existing) {
-    const { executable = false, linkname = null, blob = null, blobs = null, metadata = null } = opts
+    const { executable = false, linkname = null, metadata = null } = opts
+    let { blob = null, blobs = null, inline = null } = opts
+
+    // the size-only pointer of an inline file, as mirror-drive passes it back to keep the
+    // bytes on a metadata change, keeps the inline bytes
+    if (blob !== null && blob.blockLength === 0 && existing?.value.inline) {
+      inline = existing.value.inline
+      blob = null
+    }
+
+    if (inline !== null && inline.data.byteLength > MAX_INLINE) {
+      throw BeedriveError.INLINE_TOO_LARGE(`An inline file holds at most ${MAX_INLINE} bytes`)
+    }
 
     const key = std(name, false)
     const source = blob === null ? null : await this._contentSource(blobs, existing)
@@ -317,7 +339,9 @@ class Beedrive extends ReadyResource {
       linkname,
       metadata: encodeMetadata(metadata),
       mtime: Date.now(),
-      prevVersion: existing?.seq
+      prevVersion: existing?.seq,
+      inline: inline === null ? 0 : INLINE_TYPES.indexOf(inline.type),
+      data: inline === null ? null : inline.data
     })
 
     const node = {
@@ -326,11 +350,12 @@ class Beedrive extends ReadyResource {
       value: {
         executable,
         linkname,
-        blob,
+        blob: inline === null ? blob : inlineBlob(inline.data),
         blobs: source,
         metadata,
         writer: this.localKey,
-        of: null
+        of: null,
+        inline
       }
     }
 
@@ -446,8 +471,12 @@ class Beedrive extends ReadyResource {
     return read(this, name, opts)
   }
 
-  async put(name, buf, { executable = false, metadata = null } = {}) {
+  async put(name, buf, { executable = false, metadata = null, inline = false } = {}) {
     if (!this.opened) await this.ready()
+
+    if (inline) {
+      return this.putEntry(name, { executable, metadata, inline: { type: 'text', data: buf } })
+    }
 
     this._pin()
 
@@ -554,7 +583,9 @@ class Beedrive extends ReadyResource {
       // entry is not available locally, so there is nothing of it to clear
     }
 
-    if (node === null || !node.value.blob) return opts?.diff ? { blocks: 0 } : null
+    if (node === null || !node.value.blob || node.value.inline) {
+      return opts?.diff ? { blocks: 0 } : null
+    }
 
     const blobs = await this._entryBlobs(node)
 

@@ -1147,6 +1147,88 @@ test('entries record who wrote them, and a conflicted copy what it lost to', asy
   t.alike(await collect(bee2.list()), [copy, hello, await bee.entry('/other.txt')])
 })
 
+test('an inline file reads like any other and writes no blob', async (t) => {
+  const bee = await create(t)
+  const reader = await create(t, { key: bee.key })
+
+  const length = bee.local.core.length
+  await bee.put('/note.md', b4a.from('hello inline world'), { inline: true })
+
+  t.is(bee.local.core.length, length, 'no blob was written')
+  t.is(b4a.toString(await bee.get('/note.md')), 'hello inline world')
+  t.is(await bee.has('/note.md'), true)
+
+  const entry = await bee.entry('/note.md')
+  t.is(entry.value.inline.type, 'text')
+  t.is(entry.value.blob.byteLength, 18)
+  t.is(entry.value.blob.blockLength, 0)
+
+  t.is(
+    b4a.toString(b4a.concat(await collect(bee.createReadStream('/note.md')))),
+    'hello inline world'
+  )
+  t.is(
+    b4a.toString(
+      b4a.concat(await collect(bee.createReadStream('/note.md', { start: 6, length: 6 })))
+    ),
+    'inline'
+  )
+  t.is(
+    b4a.toString(
+      b4a.concat(await collect(bee.createReadStream('/note.md', { start: 13, end: 17 })))
+    ),
+    'world'
+  )
+
+  await replicateAndSync(bee.auto, reader.auto)
+
+  t.is(b4a.toString(await reader.get('/note.md')), 'hello inline world', 'offline, from the view')
+})
+
+test('an inline file over the cap is refused, and skipped if appended anyway', async (t) => {
+  const bee = await create(t)
+
+  await t.exception(
+    bee.put('/big.md', b4a.alloc(64 * 1024 + 1), { inline: true }),
+    /INLINE_TOO_LARGE/
+  )
+
+  await bee.auto.append(
+    envelope.encode('@beedrive/put', { key: '/big.md', inline: 1, data: b4a.alloc(64 * 1024 + 1) })
+  )
+  await bee.put('/fits.md', b4a.alloc(64 * 1024), { inline: true })
+
+  t.is(await bee.exists('/big.md'), false)
+  t.is((await bee.get('/fits.md')).byteLength, 64 * 1024)
+})
+
+test('mirror treats an inline file like any other', async (t) => {
+  const bee = await create(t)
+  const out = new Localdrive(await tmp())
+  t.teardown(() => out.close())
+
+  await bee.put('/note.md', b4a.from('inline'), { inline: true })
+  await bee.put('/blob.bin', b4a.from('blob'))
+
+  const first = bee.mirror(out)
+  await first.done()
+  t.is(first.count.add, 2)
+  t.is(b4a.toString(await out.get('/note.md')), 'inline')
+
+  const again = bee.mirror(out)
+  await again.done()
+  t.is(again.count.change, 0, 'an unchanged inline file is not copied again')
+
+  // only the executable bit differs, so mirror rewrites the entry around the same bytes
+  await out.put('/note.md', b4a.from('inline'), { executable: true })
+
+  const back = out.mirror(bee)
+  await back.done()
+
+  t.is((await bee.entry('/note.md')).value.executable, true)
+  t.is(b4a.toString(await bee.get('/note.md')), 'inline')
+})
+
 function sortByKey(writers) {
   return writers.sort((a, b) => b4a.compare(a.key, b.key))
 }

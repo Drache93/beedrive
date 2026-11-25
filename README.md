@@ -208,7 +208,8 @@ yet.
     blobs,    // key of the core the blob lives in, null when there is no blob
     metadata,
     writer,   // localKey of the writer that wrote this entry
-    of        // for a conflicted copy, the key of the entry it lost to, else null
+    of,       // for a conflicted copy, the key of the entry it lost to, else null
+    inline    // { type, data } for an inline file, else null
   }
 }
 ```
@@ -237,9 +238,15 @@ itself cannot be read.
 ```js
 {
   executable: false,
-  metadata: null // any JSON-serialisable value
+  metadata: null, // any JSON-serialisable value
+  inline: false // store the bytes in the entry itself instead of a blob, up to 64 KB
 }
 ```
+
+An inline file lives in the drive's view, so every peer can read it without the writer's blobs
+core, and it reads the same as any other: `get`, `createReadStream`, `entry` and `mirror` do not
+tell the two apart. Its `entry.value.blob` reports the size and holds no blocks, and
+`entry.value.inline` is `{ type: 'text', data }`. Over 64 KB `put` throws `INLINE_TOO_LARGE`.
 
 #### `await drive.putEntry(name, [options])`
 
@@ -251,6 +258,7 @@ Write an entry without writing bytes.
   linkname: null,
   blob: null,  // pointer from an existing entry
   blobs: null, // content core for that pointer, else the existing entry's, else the drive's
+  inline: null, // { type, data } of an inline file, from an existing entry
   metadata: null
 }
 ```

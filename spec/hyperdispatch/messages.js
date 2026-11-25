@@ -86,7 +86,9 @@ const encoding2 = {
       (m.mtime ? 32 : 0) |
       (m.version ? 64 : 0) |
       (m.writer ? 128 : 0) |
-      (m.of ? 256 : 0)
+      (m.of ? 256 : 0) |
+      (m.inline ? 512 : 0) |
+      (m.data ? 1024 : 0)
 
     c.uint.preencode(state, m.recordVersion)
     c.string.preencode(state, m.key)
@@ -100,6 +102,8 @@ const encoding2 = {
     if (m.version) c.int.preencode(state, m.version)
     if (m.writer) c.fixed32.preencode(state, m.writer)
     if (m.of) c.string.preencode(state, m.of)
+    if (m.inline) c.uint.preencode(state, m.inline)
+    if (m.data) c.buffer.preencode(state, m.data)
   },
   encode(state, m) {
     const flags =
@@ -111,7 +115,9 @@ const encoding2 = {
       (m.mtime ? 32 : 0) |
       (m.version ? 64 : 0) |
       (m.writer ? 128 : 0) |
-      (m.of ? 256 : 0)
+      (m.of ? 256 : 0) |
+      (m.inline ? 512 : 0) |
+      (m.data ? 1024 : 0)
 
     c.uint.encode(state, m.recordVersion)
     c.string.encode(state, m.key)
@@ -125,6 +131,8 @@ const encoding2 = {
     if (m.version) c.int.encode(state, m.version)
     if (m.writer) c.fixed32.encode(state, m.writer)
     if (m.of) c.string.encode(state, m.of)
+    if (m.inline) c.uint.encode(state, m.inline)
+    if (m.data) c.buffer.encode(state, m.data)
   },
   decode(state) {
     const r0 = c.uint.decode(state)
@@ -142,7 +150,9 @@ const encoding2 = {
       mtime: (flags & 32) !== 0 ? c.int.decode(state) : 0,
       version: (flags & 64) !== 0 ? c.int.decode(state) : 0,
       writer: (flags & 128) !== 0 ? c.fixed32.decode(state) : null,
-      of: (flags & 256) !== 0 ? c.string.decode(state) : null
+      of: (flags & 256) !== 0 ? c.string.decode(state) : null,
+      inline: (flags & 512) !== 0 ? c.uint.decode(state) : 0,
+      data: (flags & 1024) !== 0 ? c.buffer.decode(state) : null
     }
   }
 }
@@ -201,8 +211,19 @@ const encoding5_2 = encoding2_5
 // @beedrive/put-request
 const encoding5 = {
   preencode(state, m) {
+    const flags =
+      (m.blobs ? 1 : 0) |
+      (m.blob ? 2 : 0) |
+      (m.executable ? 4 : 0) |
+      (m.metadata ? 8 : 0) |
+      (m.mtime ? 16 : 0) |
+      (m.prevVersion ? 32 : 0) |
+      (m.linkname ? 64 : 0) |
+      (m.inline ? 128 : 0) |
+      (m.data ? 256 : 0)
+
     c.string.preencode(state, m.key)
-    state.end++ // max flag is 64 so always one byte
+    c.uint.preencode(state, flags)
 
     if (m.blobs) c.fixed32.preencode(state, m.blobs)
     if (m.blob) encoding5_2.preencode(state, m.blob)
@@ -210,6 +231,8 @@ const encoding5 = {
     if (m.mtime) c.int.preencode(state, m.mtime)
     if (m.prevVersion) c.int.preencode(state, m.prevVersion)
     if (m.linkname) c.string.preencode(state, m.linkname)
+    if (m.inline) c.uint.preencode(state, m.inline)
+    if (m.data) c.buffer.preencode(state, m.data)
   },
   encode(state, m) {
     const flags =
@@ -219,7 +242,9 @@ const encoding5 = {
       (m.metadata ? 8 : 0) |
       (m.mtime ? 16 : 0) |
       (m.prevVersion ? 32 : 0) |
-      (m.linkname ? 64 : 0)
+      (m.linkname ? 64 : 0) |
+      (m.inline ? 128 : 0) |
+      (m.data ? 256 : 0)
 
     c.string.encode(state, m.key)
     c.uint.encode(state, flags)
@@ -230,6 +255,8 @@ const encoding5 = {
     if (m.mtime) c.int.encode(state, m.mtime)
     if (m.prevVersion) c.int.encode(state, m.prevVersion)
     if (m.linkname) c.string.encode(state, m.linkname)
+    if (m.inline) c.uint.encode(state, m.inline)
+    if (m.data) c.buffer.encode(state, m.data)
   },
   decode(state) {
     const r0 = c.string.decode(state)
@@ -243,7 +270,9 @@ const encoding5 = {
       metadata: (flags & 8) !== 0 ? c.buffer.decode(state) : null,
       mtime: (flags & 16) !== 0 ? c.int.decode(state) : 0,
       prevVersion: (flags & 32) !== 0 ? c.int.decode(state) : 0,
-      linkname: (flags & 64) !== 0 ? c.string.decode(state) : null
+      linkname: (flags & 64) !== 0 ? c.string.decode(state) : null,
+      inline: (flags & 128) !== 0 ? c.uint.decode(state) : 0,
+      data: (flags & 256) !== 0 ? c.buffer.decode(state) : null
     }
   }
 }

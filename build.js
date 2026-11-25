@@ -44,7 +44,9 @@ const schema = Hyperschema.from(SCHEMA_DIR, { import: false })
       { name: 'mtime', type: 'int' },
       { name: 'version', type: 'int' },
       { name: 'writer', type: 'fixed32' },
-      { name: 'of', type: 'string' }
+      { name: 'of', type: 'string' },
+      { name: 'inline', type: 'uint' },
+      { name: 'data', type: 'buffer' }
     ]
   })
 
@@ -76,7 +78,9 @@ const schema = Hyperschema.from(SCHEMA_DIR, { import: false })
       { name: 'metadata', type: 'buffer' },
       { name: 'mtime', type: 'int' },
       { name: 'prevVersion', type: 'int' },
-      { name: 'linkname', type: 'string' }
+      { name: 'linkname', type: 'string' },
+      { name: 'inline', type: 'uint' },
+      { name: 'data', type: 'buffer' }
     ]
   })
 

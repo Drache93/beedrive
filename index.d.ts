@@ -17,6 +17,7 @@ declare module 'beedrive' {
     metadata: any
     writer: Uint8Array | null
     of: string | null
+    inline: Inline | null
   }
 
   export interface Entry {
@@ -29,15 +30,24 @@ declare module 'beedrive' {
     follow?: boolean
   }
 
+  export interface Inline {
+    type: 'text'
+    data: Uint8Array
+  }
+
   export interface PutOptions {
     executable?: boolean
     metadata?: any
+    inline?: boolean
   }
 
-  export interface PutEntryOptions extends PutOptions {
+  export interface PutEntryOptions {
+    executable?: boolean
+    metadata?: any
     linkname?: string | null
     blob?: BlobId | null
     blobs?: Uint8Array | null
+    inline?: Inline | null
   }
 
   export interface ReadStreamOptions {
@@ -46,7 +56,7 @@ declare module 'beedrive' {
     length?: number
   }
 
-  export interface WriteStreamOptions extends PutOptions {
+  export interface WriteStreamOptions extends Omit<PutOptions, 'inline'> {
     dedup?: boolean
   }
 
