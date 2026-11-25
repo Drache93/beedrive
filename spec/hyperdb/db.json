@@ -29,6 +29,21 @@
       "derived": false,
       "key": [],
       "trigger": null
+    },
+    {
+      "name": "writers",
+      "namespace": "beedrive",
+      "id": 2,
+      "type": 1,
+      "version": 1,
+      "versionField": "recordVersion",
+      "indexes": [],
+      "schema": "@beedrive/writer",
+      "derived": false,
+      "key": [
+        "key"
+      ],
+      "trigger": null
     }
   ]
 }

@@ -900,6 +900,34 @@ async function keys(drive) {
   return (await collect(drive.list('/'))).map((node) => node.key)
 }
 
+test('the creator is the first writer and an admin', async (t) => {
+  const bee = await create(t)
+
+  t.alike(await collect(bee.listWriters()), [{ key: bee.localKey, admin: true }])
+})
+
+test('an added writer is recorded on every peer, once', async (t) => {
+  const bee = await create(t)
+  const bee2 = await create(t, { key: bee.key })
+
+  await bee.addWriter(bee2.localKey)
+  await bee.addWriter(bee2.localKey)
+  await replicateAndSync(bee.auto, bee2.auto)
+
+  const writers = sortByKey([
+    { key: bee.localKey, admin: true },
+    { key: bee2.localKey, admin: false }
+  ])
+
+  t.alike(await collect(bee.listWriters()), writers)
+  t.alike(await collect(bee2.listWriters()), writers)
+  t.is(bee2.writable, true)
+})
+
+function sortByKey(writers) {
+  return writers.sort((a, b) => b4a.compare(a.key, b.key))
+}
+
 async function collect(stream) {
   const all = []
   for await (const item of stream) all.push(item)

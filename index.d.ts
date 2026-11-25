@@ -191,6 +191,7 @@ declare module 'beedrive' {
     getBlobs(): Promise<any>
 
     addWriter(key: Uint8Array): Promise<void>
+    listWriters(): Readable
     batch(): Batch
     checkout(version: Version): Checkout
 

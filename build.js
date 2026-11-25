@@ -46,6 +46,15 @@ const schema = Hyperschema.from(SCHEMA_DIR, { import: false })
     ]
   })
 
+  ns.register({
+    name: 'writer',
+    fields: [
+      { name: 'recordVersion', type: 'uint', required: true },
+      { name: 'key', type: 'fixed32', required: true },
+      { name: 'admin', type: 'bool', required: true }
+    ]
+  })
+
   // requests
   ns.register({
     name: 'genesis-request',
@@ -113,6 +122,13 @@ const db = HyperDB.from(SCHEMA_DIR, DB_DIR, { import: false })
     name: 'drive',
     schema: '@beedrive/drive',
     key: [],
+    versionField: 'recordVersion'
+  })
+
+  ns.collections.register({
+    name: 'writers',
+    schema: '@beedrive/writer',
+    key: ['key'],
     versionField: 'recordVersion'
   })
 }

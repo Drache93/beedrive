@@ -127,9 +127,74 @@ const collection1 = {
   decodedVersion: 0
 }
 
+// '@beedrive/writers' collection key
+const collection2_key = new IndexEncoder([
+  IndexEncoder.BUFFER
+], { prefix: 2 })
+
+function collection2_indexify (record) {
+  const a = record.key
+  return a === undefined ? [] : [a]
+}
+
+// '@beedrive/writers' value encoding
+const collection2_enc = getEncoding('@beedrive/writer/hyperdb#2')
+
+// '@beedrive/writers' reconstruction function
+function collection2_reconstruct (schemaVersion, keyBuf, valueBuf) {
+  const key = collection2_key.decode(keyBuf)
+  setVersion(schemaVersion)
+  const state = { start: 0, end: valueBuf.byteLength, buffer: valueBuf }
+  const record = collection2_enc.decode(state)
+  record.key = key[0]
+  collection2.decodedVersion = record.recordVersion
+  return record
+}
+// '@beedrive/writers' key reconstruction function
+function collection2_reconstruct_key (keyBuf) {
+  const key = collection2_key.decode(keyBuf)
+  return {
+    key: key[0]
+  }
+}
+
+// '@beedrive/writers'
+const collection2 = {
+  name: '@beedrive/writers',
+  id: 2,
+  version: 1,
+  encodeKey (record) {
+    const key = [record.key]
+    return collection2_key.encode(key)
+  },
+  encodeKeyRange ({ gt, lt, gte, lte } = {}) {
+    return collection2_key.encodeRange({
+      gt: gt ? collection2_indexify(gt) : null,
+      lt: lt ? collection2_indexify(lt) : null,
+      gte: gte ? collection2_indexify(gte) : null,
+      lte: lte ? collection2_indexify(lte) : null
+    })
+  },
+  encodeValue (schemaVersion, collectionVersion, record) {
+    setVersion(schemaVersion)
+    const state = { start: 0, end: 0, buffer: null }
+    record.recordVersion = collectionVersion
+    collection2_enc.preencode(state, record)
+    state.buffer = b4a.allocUnsafe(state.end)
+    collection2_enc.encode(state, record)
+    return state.buffer
+  },
+  trigger: null,
+  reconstruct: collection2_reconstruct,
+  reconstructKey: collection2_reconstruct_key,
+  indexes: [],
+  decodedVersion: 0
+}
+
 const collections = [
   collection0,
-  collection1
+  collection1,
+  collection2
 ]
 
 const indexes = [
@@ -141,6 +206,7 @@ function resolveCollection (name) {
   switch (name) {
     case '@beedrive/files': return collection0
     case '@beedrive/drive': return collection1
+    case '@beedrive/writers': return collection2
     default: return null
   }
 }

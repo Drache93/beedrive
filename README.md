@@ -170,6 +170,11 @@ The underlying hyperdb view.
 
 Add another writer by its `localKey`.
 
+#### `const stream = drive.listWriters()`
+
+Yields `{ key, admin }` for every writer of the drive. The drive's creator is its first writer and
+an admin.
+
 #### `const stream = drive.replicate(isInitiatorOrStream)`
 
 #### `await drive.update([options])`

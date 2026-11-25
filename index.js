@@ -374,6 +374,12 @@ class Beedrive extends ReadyResource {
     ])
   }
 
+  listWriters() {
+    const stream = this.db.find('@beedrive/writers')
+    stream._readableState.map = toWriter
+    return stream
+  }
+
   batch() {
     return new Batch(this)
   }
@@ -640,6 +646,10 @@ async function clearRange(core, start, end, opts) {
   if (blocks > 0) await core.clear(start, end, opts)
 
   return blocks
+}
+
+function toWriter(record) {
+  return { key: record.key, admin: record.admin }
 }
 
 async function storedVersion(db) {

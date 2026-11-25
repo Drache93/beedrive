@@ -121,6 +121,32 @@
       ]
     },
     {
+      "name": "writer",
+      "namespace": "beedrive",
+      "compact": false,
+      "flagsPosition": 2,
+      "fields": [
+        {
+          "name": "recordVersion",
+          "required": true,
+          "type": "uint",
+          "version": 1
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "fixed32",
+          "version": 1
+        },
+        {
+          "name": "admin",
+          "required": false,
+          "type": "bool",
+          "version": 1
+        }
+      ]
+    },
+    {
       "name": "genesis-request",
       "namespace": "beedrive",
       "compact": false,
