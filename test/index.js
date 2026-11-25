@@ -16,7 +16,11 @@ test('genesis registers the drive content core', async (t) => {
   const blobs = await bee.getBlobs()
 
   t.alike(bee.contentKey, blobs.core.key)
-  t.alike(await bee.view.db.findOne('@beedrive/drive', {}), { blobs: bee.contentKey, version: 1 })
+  t.alike(await bee.view.db.findOne('@beedrive/drive', {}), {
+    recordVersion: 1,
+    blobs: bee.contentKey,
+    version: 1
+  })
 })
 
 test('genesis stores the version the drive was created at', async (t) => {

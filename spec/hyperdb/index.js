@@ -24,11 +24,9 @@ function collection0_reconstruct (schemaVersion, keyBuf, valueBuf) {
   const key = collection0_key.decode(keyBuf)
   setVersion(schemaVersion)
   const state = { start: 0, end: valueBuf.byteLength, buffer: valueBuf }
-  const type = c.uint.decode(state)
-  if (type !== 0) throw new Error('Unknown collection type: ' + type)
-  collection0.decodedVersion = c.uint.decode(state)
   const record = collection0_enc.decode(state)
   record.key = key[0]
+  collection0.decodedVersion = record.recordVersion
   return record
 }
 // '@beedrive/files' key reconstruction function
@@ -58,11 +56,10 @@ const collection0 = {
   },
   encodeValue (schemaVersion, collectionVersion, record) {
     setVersion(schemaVersion)
-    const state = { start: 0, end: 2, buffer: null }
+    const state = { start: 0, end: 0, buffer: null }
+    record.recordVersion = collectionVersion
     collection0_enc.preencode(state, record)
     state.buffer = b4a.allocUnsafe(state.end)
-    state.buffer[state.start++] = 0
-    state.buffer[state.start++] = collectionVersion
     collection0_enc.encode(state, record)
     return state.buffer
   },
@@ -88,10 +85,8 @@ const collection1_enc = getEncoding('@beedrive/drive')
 function collection1_reconstruct (schemaVersion, keyBuf, valueBuf) {
   setVersion(schemaVersion)
   const state = { start: 0, end: valueBuf.byteLength, buffer: valueBuf }
-  const type = c.uint.decode(state)
-  if (type !== 0) throw new Error('Unknown collection type: ' + type)
-  collection1.decodedVersion = c.uint.decode(state)
   const record = collection1_enc.decode(state)
+  collection1.decodedVersion = record.recordVersion
   return record
 }
 // '@beedrive/drive' key reconstruction function
@@ -118,11 +113,10 @@ const collection1 = {
   },
   encodeValue (schemaVersion, collectionVersion, record) {
     setVersion(schemaVersion)
-    const state = { start: 0, end: 2, buffer: null }
+    const state = { start: 0, end: 0, buffer: null }
+    record.recordVersion = collectionVersion
     collection1_enc.preencode(state, record)
     state.buffer = b4a.allocUnsafe(state.end)
-    state.buffer[state.start++] = 0
-    state.buffer[state.start++] = collectionVersion
     collection1_enc.encode(state, record)
     return state.buffer
   },

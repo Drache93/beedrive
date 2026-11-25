@@ -25,6 +25,7 @@ const schema = Hyperschema.from(SCHEMA_DIR, { import: false })
   ns.register({
     name: 'drive',
     fields: [
+      { name: 'recordVersion', type: 'uint', required: true },
       { name: 'blobs', type: 'fixed32', required: true },
       { name: 'version', type: 'uint', required: true }
     ]
@@ -33,6 +34,7 @@ const schema = Hyperschema.from(SCHEMA_DIR, { import: false })
   ns.register({
     name: 'file',
     fields: [
+      { name: 'recordVersion', type: 'uint', required: true },
       { name: 'key', type: 'string', required: true },
       { name: 'executable', type: 'bool', required: true },
       { name: 'linkname', type: 'string' },
@@ -103,13 +105,15 @@ const db = HyperDB.from(SCHEMA_DIR, DB_DIR, { import: false })
   ns.collections.register({
     name: 'files',
     schema: '@beedrive/file',
-    key: ['key']
+    key: ['key'],
+    versionField: 'recordVersion'
   })
 
   ns.collections.register({
     name: 'drive',
     schema: '@beedrive/drive',
-    key: []
+    key: [],
+    versionField: 'recordVersion'
   })
 }
 HyperDB.toDisk(db)

@@ -49,6 +49,88 @@ const encoding0 = {
 // @beedrive/drive
 const encoding1 = {
   preencode(state, m) {
+    c.uint.preencode(state, m.recordVersion)
+    c.fixed32.preencode(state, m.blobs)
+    c.uint.preencode(state, m.version)
+  },
+  encode(state, m) {
+    c.uint.encode(state, m.recordVersion)
+    c.fixed32.encode(state, m.blobs)
+    c.uint.encode(state, m.version)
+  },
+  decode(state) {
+    const r0 = c.uint.decode(state)
+    const r1 = c.fixed32.decode(state)
+    const r2 = c.uint.decode(state)
+
+    return {
+      recordVersion: r0,
+      blobs: r1,
+      version: r2
+    }
+  }
+}
+
+// @beedrive/file.blob
+const encoding2_5 = c.frame(encoding0)
+
+// @beedrive/file
+const encoding2 = {
+  preencode(state, m) {
+    c.uint.preencode(state, m.recordVersion)
+    c.string.preencode(state, m.key)
+    state.end++ // max flag is 64 so always one byte
+
+    if (m.linkname) c.string.preencode(state, m.linkname)
+    if (m.blobs) c.fixed32.preencode(state, m.blobs)
+    if (m.blob) encoding2_5.preencode(state, m.blob)
+    if (m.metadata) c.buffer.preencode(state, m.metadata)
+    if (m.mtime) c.int.preencode(state, m.mtime)
+    if (m.version) c.int.preencode(state, m.version)
+  },
+  encode(state, m) {
+    const flags =
+      (m.executable ? 1 : 0) |
+      (m.linkname ? 2 : 0) |
+      (m.blobs ? 4 : 0) |
+      (m.blob ? 8 : 0) |
+      (m.metadata ? 16 : 0) |
+      (m.mtime ? 32 : 0) |
+      (m.version ? 64 : 0)
+
+    c.uint.encode(state, m.recordVersion)
+    c.string.encode(state, m.key)
+    c.uint.encode(state, flags)
+
+    if (m.linkname) c.string.encode(state, m.linkname)
+    if (m.blobs) c.fixed32.encode(state, m.blobs)
+    if (m.blob) encoding2_5.encode(state, m.blob)
+    if (m.metadata) c.buffer.encode(state, m.metadata)
+    if (m.mtime) c.int.encode(state, m.mtime)
+    if (m.version) c.int.encode(state, m.version)
+  },
+  decode(state) {
+    const r0 = c.uint.decode(state)
+    const r1 = c.string.decode(state)
+    const flags = c.uint.decode(state)
+
+    return {
+      recordVersion: r0,
+      key: r1,
+      executable: (flags & 1) !== 0,
+      linkname: (flags & 2) !== 0 ? c.string.decode(state) : null,
+      blobs: (flags & 4) !== 0 ? c.fixed32.decode(state) : null,
+      blob: (flags & 8) !== 0 ? encoding2_5.decode(state) : null,
+      metadata: (flags & 16) !== 0 ? c.buffer.decode(state) : null,
+      mtime: (flags & 32) !== 0 ? c.int.decode(state) : 0,
+      version: (flags & 64) !== 0 ? c.int.decode(state) : 0
+    }
+  }
+}
+
+// @beedrive/genesis-request
+const encoding3 = {
+  preencode(state, m) {
     c.fixed32.preencode(state, m.blobs)
     c.uint.preencode(state, m.version)
   },
@@ -67,64 +149,8 @@ const encoding1 = {
   }
 }
 
-// @beedrive/file.blob
-const encoding2_4 = c.frame(encoding0)
-
-// @beedrive/file
-const encoding2 = {
-  preencode(state, m) {
-    c.string.preencode(state, m.key)
-    state.end++ // max flag is 64 so always one byte
-
-    if (m.linkname) c.string.preencode(state, m.linkname)
-    if (m.blobs) c.fixed32.preencode(state, m.blobs)
-    if (m.blob) encoding2_4.preencode(state, m.blob)
-    if (m.metadata) c.buffer.preencode(state, m.metadata)
-    if (m.mtime) c.int.preencode(state, m.mtime)
-    if (m.version) c.int.preencode(state, m.version)
-  },
-  encode(state, m) {
-    const flags =
-      (m.executable ? 1 : 0) |
-      (m.linkname ? 2 : 0) |
-      (m.blobs ? 4 : 0) |
-      (m.blob ? 8 : 0) |
-      (m.metadata ? 16 : 0) |
-      (m.mtime ? 32 : 0) |
-      (m.version ? 64 : 0)
-
-    c.string.encode(state, m.key)
-    c.uint.encode(state, flags)
-
-    if (m.linkname) c.string.encode(state, m.linkname)
-    if (m.blobs) c.fixed32.encode(state, m.blobs)
-    if (m.blob) encoding2_4.encode(state, m.blob)
-    if (m.metadata) c.buffer.encode(state, m.metadata)
-    if (m.mtime) c.int.encode(state, m.mtime)
-    if (m.version) c.int.encode(state, m.version)
-  },
-  decode(state) {
-    const r0 = c.string.decode(state)
-    const flags = c.uint.decode(state)
-
-    return {
-      key: r0,
-      executable: (flags & 1) !== 0,
-      linkname: (flags & 2) !== 0 ? c.string.decode(state) : null,
-      blobs: (flags & 4) !== 0 ? c.fixed32.decode(state) : null,
-      blob: (flags & 8) !== 0 ? encoding2_4.decode(state) : null,
-      metadata: (flags & 16) !== 0 ? c.buffer.decode(state) : null,
-      mtime: (flags & 32) !== 0 ? c.int.decode(state) : 0,
-      version: (flags & 64) !== 0 ? c.int.decode(state) : 0
-    }
-  }
-}
-
-// @beedrive/genesis-request
-const encoding3 = encoding1
-
 // @beedrive/put-request.blob
-const encoding4_2 = encoding2_4
+const encoding4_2 = encoding2_5
 
 // @beedrive/put-request
 const encoding4 = {
@@ -262,16 +288,17 @@ const encoding8 = {
 }
 
 // @beedrive/file/hyperdb#0.blob
-const encoding9_4 = encoding2_4
+const encoding9_5 = encoding2_5
 
 // @beedrive/file/hyperdb#0
 const encoding9 = {
   preencode(state, m) {
+    c.uint.preencode(state, m.recordVersion)
     state.end++ // max flag is 64 so always one byte
 
     if (m.linkname) c.string.preencode(state, m.linkname)
     if (m.blobs) c.fixed32.preencode(state, m.blobs)
-    if (m.blob) encoding9_4.preencode(state, m.blob)
+    if (m.blob) encoding9_5.preencode(state, m.blob)
     if (m.metadata) c.buffer.preencode(state, m.metadata)
     if (m.mtime) c.int.preencode(state, m.mtime)
     if (m.version) c.int.preencode(state, m.version)
@@ -286,24 +313,27 @@ const encoding9 = {
       (m.mtime ? 32 : 0) |
       (m.version ? 64 : 0)
 
+    c.uint.encode(state, m.recordVersion)
     c.uint.encode(state, flags)
 
     if (m.linkname) c.string.encode(state, m.linkname)
     if (m.blobs) c.fixed32.encode(state, m.blobs)
-    if (m.blob) encoding9_4.encode(state, m.blob)
+    if (m.blob) encoding9_5.encode(state, m.blob)
     if (m.metadata) c.buffer.encode(state, m.metadata)
     if (m.mtime) c.int.encode(state, m.mtime)
     if (m.version) c.int.encode(state, m.version)
   },
   decode(state) {
+    const r0 = c.uint.decode(state)
     const flags = c.uint.decode(state)
 
     return {
+      recordVersion: r0,
       key: null,
       executable: (flags & 1) !== 0,
       linkname: (flags & 2) !== 0 ? c.string.decode(state) : null,
       blobs: (flags & 4) !== 0 ? c.fixed32.decode(state) : null,
-      blob: (flags & 8) !== 0 ? encoding9_4.decode(state) : null,
+      blob: (flags & 8) !== 0 ? encoding9_5.decode(state) : null,
       metadata: (flags & 16) !== 0 ? c.buffer.decode(state) : null,
       mtime: (flags & 32) !== 0 ? c.int.decode(state) : 0,
       version: (flags & 64) !== 0 ? c.int.decode(state) : 0

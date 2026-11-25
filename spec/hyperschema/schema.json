@@ -45,6 +45,12 @@
       "flagsPosition": -1,
       "fields": [
         {
+          "name": "recordVersion",
+          "required": true,
+          "type": "uint",
+          "version": 1
+        },
+        {
           "name": "blobs",
           "required": true,
           "type": "fixed32",
@@ -62,8 +68,14 @@
       "name": "file",
       "namespace": "beedrive",
       "compact": false,
-      "flagsPosition": 1,
+      "flagsPosition": 2,
       "fields": [
+        {
+          "name": "recordVersion",
+          "required": true,
+          "type": "uint",
+          "version": 1
+        },
         {
           "name": "key",
           "required": true,

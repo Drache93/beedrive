@@ -19,6 +19,14 @@ test('committed spec is what build.js generates', async (t) => {
   t.alike(changed(SPEC, path.join(dir, 'spec')), [])
 })
 
+test('every collection has a versionField', (t) => {
+  const db = JSON.parse(fs.readFileSync(path.join(SPEC, 'hyperdb/db.json')))
+
+  for (const entry of db.schema) {
+    if (entry.type === 1) t.ok(entry.versionField, entry.name)
+  }
+})
+
 // format 1 reshapes the collections and ops, so it is not an append on v0.1.4. The check
 // moves to the first format 1 release once that is tagged (PLAN.md, Schemas)
 test.skip(`spec only appends to ${RELEASE}`, (t) => {
