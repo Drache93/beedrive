@@ -259,6 +259,20 @@
       ]
     },
     {
+      "name": "remove-writer-request",
+      "namespace": "beedrive",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 1
+        }
+      ]
+    },
+    {
       "name": "upgrade-request",
       "namespace": "beedrive",
       "compact": false,

@@ -14,6 +14,7 @@ const Checkout = require('./lib/checkout.js')
 const Download = require('./lib/download.js')
 const BeedriveError = require('./lib/errors.js')
 const { MIN_VERSION, MAX_VERSION, OPS, supports } = require('./lib/version.js')
+const { isAdmin, otherAdmin } = require('./lib/writers.js')
 const { std, prefixRange, keyRange, toIgnoreFunction } = require('./lib/paths.js')
 const { toNode, encodeMetadata, follow, read, sameBlob, has } = require('./lib/entry.js')
 const {
@@ -356,6 +357,19 @@ class Beedrive extends ReadyResource {
         admin
       })
     )
+  }
+
+  // a writer may remove itself, an admin anyone, and nobody the last admin
+  async removeWriter(key) {
+    if (!this.opened) await this.ready()
+
+    if (!b4a.equals(key, this.localKey)) await this._requireAdmin()
+
+    if ((await isAdmin(this.db, key)) && !(await otherAdmin(this.db, key))) {
+      throw BeedriveError.LAST_ADMIN('The drive needs another admin first')
+    }
+
+    return this._append(envelope.encode('@beedrive/remove-writer', { key }))
   }
 
   async _requireAdmin() {

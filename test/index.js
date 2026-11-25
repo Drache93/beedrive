@@ -996,6 +996,94 @@ test('a writer that is not an admin cannot add writers or upgrade', async (t) =>
   t.alike(bee.auto.system.hash, bee2.auto.system.hash)
 })
 
+test('an admin removes a writer, whose files stay readable', async (t) => {
+  const bee = await create(t)
+  const bee2 = await create(t, { key: bee.key })
+
+  const done = replicate(bee.auto, bee2.auto)
+  t.teardown(done)
+
+  await bee.addWriter(bee2.localKey)
+  await sync(bee.auto, bee2.auto)
+
+  await bee2.put('/from-bee2.txt', b4a.from('from bee2'))
+  await sync(bee.auto, bee2.auto)
+
+  await bee.removeWriter(bee2.localKey)
+  await sync(bee.auto, bee2.auto)
+
+  t.is(bee2.writable, false)
+  t.alike(await collect(bee2.listWriters()), [{ key: bee.localKey, admin: true }])
+  t.is(b4a.toString(await bee.get('/from-bee2.txt')), 'from bee2')
+})
+
+test('a writer removes itself', async (t) => {
+  const bee = await create(t)
+  const bee2 = await create(t, { key: bee.key })
+
+  const done = replicate(bee.auto, bee2.auto)
+  t.teardown(done)
+
+  await bee.addWriter(bee2.localKey)
+  await sync(bee.auto, bee2.auto)
+
+  await bee2.removeWriter(bee2.localKey)
+  await sync(bee.auto, bee2.auto)
+
+  t.is(bee2.writable, false)
+  t.alike(await collect(bee.listWriters()), [{ key: bee.localKey, admin: true }])
+})
+
+test('the last admin cannot be removed, by itself or anyone', async (t) => {
+  const bee = await create(t)
+  const bee2 = await create(t, { key: bee.key })
+
+  const done = replicate(bee.auto, bee2.auto)
+  t.teardown(done)
+
+  await bee.addWriter(bee2.localKey)
+  await sync(bee.auto, bee2.auto)
+
+  await t.exception(bee.removeWriter(bee.localKey), /LAST_ADMIN/)
+  await t.exception(bee2.removeWriter(bee.localKey), /NOT_ADMIN/)
+
+  await bee.auto.append(envelope.encode('@beedrive/remove-writer', { key: bee.localKey }))
+  await bee2.auto.append(envelope.encode('@beedrive/remove-writer', { key: bee.localKey }))
+  await sync(bee.auto, bee2.auto)
+
+  t.is(bee.writable, true)
+  t.alike(
+    await collect(bee2.listWriters()),
+    sortByKey([
+      { key: bee.localKey, admin: true },
+      { key: bee2.localKey, admin: false }
+    ])
+  )
+})
+
+test('two admins removing each other at once leave one admin', async (t) => {
+  const bee = await create(t)
+  const bee2 = await create(t, { key: bee.key })
+
+  await bee.addWriter(bee2.localKey, { admin: true })
+  await replicateAndSync(bee.auto, bee2.auto)
+
+  await bee.removeWriter(bee2.localKey)
+  await bee2.removeWriter(bee.localKey)
+
+  const done = replicate(bee.auto, bee2.auto)
+  t.teardown(done)
+
+  await sync(bee.auto, bee2.auto)
+
+  const writers = await collect(bee.listWriters())
+
+  t.is(writers.length, 1)
+  t.is(writers[0].admin, true)
+  t.alike(await collect(bee2.listWriters()), writers)
+  t.is(bee.writable !== bee2.writable, true, 'exactly one of them is still a writer')
+})
+
 function sortByKey(writers) {
   return writers.sort((a, b) => b4a.compare(a.key, b.key))
 }

@@ -282,8 +282,25 @@ const encoding7 = {
   }
 }
 
-// @beedrive/upgrade-request
+// @beedrive/remove-writer-request
 const encoding8 = {
+  preencode(state, m) {
+    c.buffer.preencode(state, m.key)
+  },
+  encode(state, m) {
+    c.buffer.encode(state, m.key)
+  },
+  decode(state) {
+    const r0 = c.buffer.decode(state)
+
+    return {
+      key: r0
+    }
+  }
+}
+
+// @beedrive/upgrade-request
+const encoding9 = {
   preencode(state, m) {
     c.uint.preencode(state, m.version)
   },
@@ -300,7 +317,7 @@ const encoding8 = {
 }
 
 // @beedrive/migrate-request
-const encoding9 = {
+const encoding10 = {
   preencode(state, m) {
     c.uint.preencode(state, m.from)
     c.uint.preencode(state, m.to)
@@ -321,17 +338,17 @@ const encoding9 = {
 }
 
 // @beedrive/file/hyperdb#0.blob
-const encoding10_5 = encoding2_5
+const encoding11_5 = encoding2_5
 
 // @beedrive/file/hyperdb#0
-const encoding10 = {
+const encoding11 = {
   preencode(state, m) {
     c.uint.preencode(state, m.recordVersion)
     state.end++ // max flag is 64 so always one byte
 
     if (m.linkname) c.string.preencode(state, m.linkname)
     if (m.blobs) c.fixed32.preencode(state, m.blobs)
-    if (m.blob) encoding10_5.preencode(state, m.blob)
+    if (m.blob) encoding11_5.preencode(state, m.blob)
     if (m.metadata) c.buffer.preencode(state, m.metadata)
     if (m.mtime) c.int.preencode(state, m.mtime)
     if (m.version) c.int.preencode(state, m.version)
@@ -351,7 +368,7 @@ const encoding10 = {
 
     if (m.linkname) c.string.encode(state, m.linkname)
     if (m.blobs) c.fixed32.encode(state, m.blobs)
-    if (m.blob) encoding10_5.encode(state, m.blob)
+    if (m.blob) encoding11_5.encode(state, m.blob)
     if (m.metadata) c.buffer.encode(state, m.metadata)
     if (m.mtime) c.int.encode(state, m.mtime)
     if (m.version) c.int.encode(state, m.version)
@@ -366,7 +383,7 @@ const encoding10 = {
       executable: (flags & 1) !== 0,
       linkname: (flags & 2) !== 0 ? c.string.decode(state) : null,
       blobs: (flags & 4) !== 0 ? c.fixed32.decode(state) : null,
-      blob: (flags & 8) !== 0 ? encoding10_5.decode(state) : null,
+      blob: (flags & 8) !== 0 ? encoding11_5.decode(state) : null,
       metadata: (flags & 16) !== 0 ? c.buffer.decode(state) : null,
       mtime: (flags & 32) !== 0 ? c.int.decode(state) : 0,
       version: (flags & 64) !== 0 ? c.int.decode(state) : 0
@@ -375,7 +392,7 @@ const encoding10 = {
 }
 
 // @beedrive/writer/hyperdb#2
-const encoding11 = {
+const encoding12 = {
   preencode(state, m) {
     c.uint.preencode(state, m.recordVersion)
     state.end++ // max flag is 1 so always one byte
@@ -437,14 +454,16 @@ function getEncoding(name) {
       return encoding6
     case '@beedrive/add-writer-request':
       return encoding7
-    case '@beedrive/upgrade-request':
+    case '@beedrive/remove-writer-request':
       return encoding8
-    case '@beedrive/migrate-request':
+    case '@beedrive/upgrade-request':
       return encoding9
-    case '@beedrive/file/hyperdb#0':
+    case '@beedrive/migrate-request':
       return encoding10
-    case '@beedrive/writer/hyperdb#2':
+    case '@beedrive/file/hyperdb#0':
       return encoding11
+    case '@beedrive/writer/hyperdb#2':
+      return encoding12
     default:
       throw new Error('Encoder not found ' + name)
   }

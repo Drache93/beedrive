@@ -173,6 +173,13 @@ admin can, and anyone else gets a `NOT_ADMIN` error. Every peer checks the same 
 as it was at that op, so an add from a writer that was not an admin by then does nothing. Adding
 never takes admin away.
 
+#### `await drive.removeWriter(key)`
+
+Remove a writer. An admin can remove any writer and a writer can remove itself, but nobody can
+remove the last admin (`LAST_ADMIN`), which also keeps the drive from losing its last writer. When
+two admins remove each other at once, the first in the linearized order wins. A removed writer's
+files stay, and stay readable from its blobs core.
+
 #### `const stream = drive.listWriters()`
 
 Yields `{ key, admin }` for every writer of the drive. The drive's creator is its first writer and

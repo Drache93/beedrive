@@ -37,6 +37,12 @@
       "name": "@beedrive/migrate",
       "requestType": "@beedrive/migrate-request",
       "version": 1
+    },
+    {
+      "id": 6,
+      "name": "@beedrive/remove-writer",
+      "requestType": "@beedrive/remove-writer-request",
+      "version": 1
     }
   ]
 }

@@ -14,8 +14,9 @@ class Router {
     this._handler3 = null
     this._handler4 = null
     this._handler5 = null
+    this._handler6 = null
 
-    this._missing = 6
+    this._missing = 7
   }
 
   add (name, handler) {
@@ -38,6 +39,9 @@ class Router {
       case '@beedrive/migrate':
         this._handler5 = handler
         break
+      case '@beedrive/remove-writer':
+        this._handler6 = handler
+        break
       default:
         throw DispatchError.NONEXISTENT_ROUTE(name)
     }
@@ -51,6 +55,7 @@ class Router {
     assert(this._handler3 !== null, 'Missing handler for "@beedrive/del"')
     assert(this._handler4 !== null, 'Missing handler for "@beedrive/upgrade"')
     assert(this._handler5 !== null, 'Missing handler for "@beedrive/migrate"')
+    assert(this._handler6 !== null, 'Missing handler for "@beedrive/remove-writer"')
   }
 
   async dispatch (message, context) {
@@ -75,6 +80,8 @@ class Router {
         return this._handler4(op.value, context)
       case 5:
         return this._handler5(op.value, context)
+      case 6:
+        return this._handler6(op.value, context)
       default:
         throw DispatchError.HANDLER_NOT_FOUND_BY_ID(op.id)
     }
@@ -144,6 +151,12 @@ const route5 = {
   enc: getEncoding('@beedrive/migrate-request')
 }
 
+const route6 = {
+  name: '@beedrive/remove-writer',
+  id: 6,
+  enc: getEncoding('@beedrive/remove-writer-request')
+}
+
 function getRouteByName (name) {
   switch (name) {
     case '@beedrive/put':
@@ -158,6 +171,8 @@ function getRouteByName (name) {
       return route4
     case '@beedrive/migrate':
       return route5
+    case '@beedrive/remove-writer':
+      return route6
     default:
       throw DispatchError.ROUTE_NOT_FOUND_BY_NAME(name)
   }
@@ -177,6 +192,8 @@ function getRouteById (id) {
       return route4
     case 5:
       return route5
+    case 6:
+      return route6
     default:
       throw DispatchError.HANDLER_NOT_FOUND_BY_ID(id)
   }
