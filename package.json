@@ -25,7 +25,7 @@
   ],
   "scripts": {
     "format": "prettier . --write",
-    "test": "brittle test/spec.js && brittle-bare test/index.js",
+    "test": "brittle test/spec.js && brittle-bare test/index.js test/golden.js",
     "lint": "prettier . --check && lunte",
     "build": "node build.js"
   },
