@@ -289,6 +289,75 @@
       ]
     },
     {
+      "name": "patch-edit",
+      "namespace": "beedrive",
+      "compact": false,
+      "flagsPosition": 0,
+      "fields": [
+        {
+          "name": "anchor",
+          "type": "string",
+          "version": 1
+        },
+        {
+          "name": "after",
+          "type": "bool",
+          "version": 1
+        },
+        {
+          "name": "set",
+          "type": "string",
+          "version": 1
+        },
+        {
+          "name": "remove",
+          "type": "bool",
+          "version": 1
+        }
+      ]
+    },
+    {
+      "name": "patch-file",
+      "namespace": "beedrive",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "key",
+          "required": true,
+          "type": "string",
+          "version": 1
+        },
+        {
+          "name": "edits",
+          "required": true,
+          "array": true,
+          "type": "@beedrive/patch-edit",
+          "version": 1
+        }
+      ]
+    },
+    {
+      "name": "patch-request",
+      "namespace": "beedrive",
+      "compact": false,
+      "flagsPosition": 1,
+      "fields": [
+        {
+          "name": "files",
+          "required": true,
+          "array": true,
+          "type": "@beedrive/patch-file",
+          "version": 1
+        },
+        {
+          "name": "mtime",
+          "type": "int",
+          "version": 1
+        }
+      ]
+    },
+    {
       "name": "remove-writer-request",
       "namespace": "beedrive",
       "compact": false,

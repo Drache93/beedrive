@@ -16,6 +16,7 @@ const BeedriveError = require('./lib/errors.js')
 const { MIN_VERSION, MAX_VERSION, OPS, supports } = require('./lib/version.js')
 const { isAdmin, otherAdmin } = require('./lib/writers.js')
 const { MAX_INLINE } = require('./lib/valid.js')
+const { toWire } = require('./lib/patch.js')
 const { std, prefixRange, keyRange, toIgnoreFunction } = require('./lib/paths.js')
 const {
   INLINE_TYPES,
@@ -522,6 +523,23 @@ class Beedrive extends ReadyResource {
     const { op } = this._delOp(name, await this._entry(name))
 
     return this._append(op)
+  }
+
+  // patch(name, edits), or patch([{ name, edits }]) to edit several files all or nothing
+  async patch(name, edits) {
+    if (!this.opened) await this.ready()
+
+    const files = typeof name === 'string' ? [{ name, edits }] : name
+
+    return this._append(
+      envelope.encode('@beedrive/patch', {
+        files: files.map(({ name, edits }) => ({
+          key: std(name, false),
+          edits: edits.map(toWire)
+        })),
+        mtime: Date.now()
+      })
+    )
   }
 
   entries(range, opts) {

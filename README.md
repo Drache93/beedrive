@@ -263,6 +263,27 @@ Write an entry without writing bytes.
 }
 ```
 
+#### `await drive.patch(name, edits)`
+
+Edit lines of an inline file. The edits apply in the drive's own apply, in order, against the file
+as it is at that point in the linearized history, so two writers editing different lines of one
+file at the same time both keep their edit, where two whole-file `put`s would leave a conflicted
+copy.
+
+```js
+await drive.patch('/note.md', [
+  { anchor: 'old line', set: 'new line' }, // replace the first line equal to anchor
+  { anchor: '^t7f2', set: 'new text ^t7f2' }, // a block id anchors the line it ends
+  { after: '^t7f2', set: 'inserted line' }, // insert a line after the anchor
+  { anchor: 'stale line', set: null } // delete the line
+])
+```
+
+An edit whose anchor is gone, or a file that is missing or not inline, is dropped and the rest
+still apply. A `set` is one line, and an anchor cannot be an empty line. Edits set rather than
+toggle, so repeating one changes nothing. Pass `[{ name, edits }, ...]` instead to edit several
+files at once: if the result would push one past 64 KB, none of them change.
+
 #### `await drive.symlink(name, linkname, [options])`
 
 #### `await drive.del(name)`

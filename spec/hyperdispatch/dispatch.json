@@ -43,6 +43,12 @@
       "name": "@beedrive/remove-writer",
       "requestType": "@beedrive/remove-writer-request",
       "version": 1
+    },
+    {
+      "id": 7,
+      "name": "@beedrive/patch",
+      "requestType": "@beedrive/patch-request",
+      "version": 1
     }
   ]
 }

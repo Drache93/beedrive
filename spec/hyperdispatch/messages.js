@@ -330,8 +330,90 @@ const encoding7 = {
   }
 }
 
-// @beedrive/remove-writer-request
+// @beedrive/patch-edit
 const encoding8 = {
+  preencode(state, m) {
+    state.end++ // max flag is 8 so always one byte
+
+    if (m.anchor) c.string.preencode(state, m.anchor)
+    if (m.set) c.string.preencode(state, m.set)
+  },
+  encode(state, m) {
+    const flags = (m.anchor ? 1 : 0) | (m.after ? 2 : 0) | (m.set ? 4 : 0) | (m.remove ? 8 : 0)
+
+    c.uint.encode(state, flags)
+
+    if (m.anchor) c.string.encode(state, m.anchor)
+    if (m.set) c.string.encode(state, m.set)
+  },
+  decode(state) {
+    const flags = c.uint.decode(state)
+
+    return {
+      anchor: (flags & 1) !== 0 ? c.string.decode(state) : null,
+      after: (flags & 2) !== 0,
+      set: (flags & 4) !== 0 ? c.string.decode(state) : null,
+      remove: (flags & 8) !== 0
+    }
+  }
+}
+
+// @beedrive/patch-file.edits
+const encoding9_1 = c.array(c.frame(encoding8))
+
+// @beedrive/patch-file
+const encoding9 = {
+  preencode(state, m) {
+    c.string.preencode(state, m.key)
+    encoding9_1.preencode(state, m.edits)
+  },
+  encode(state, m) {
+    c.string.encode(state, m.key)
+    encoding9_1.encode(state, m.edits)
+  },
+  decode(state) {
+    const r0 = c.string.decode(state)
+    const r1 = encoding9_1.decode(state)
+
+    return {
+      key: r0,
+      edits: r1
+    }
+  }
+}
+
+// @beedrive/patch-request.files
+const encoding10_0 = c.array(c.frame(encoding9))
+
+// @beedrive/patch-request
+const encoding10 = {
+  preencode(state, m) {
+    encoding10_0.preencode(state, m.files)
+    state.end++ // max flag is 1 so always one byte
+
+    if (m.mtime) c.int.preencode(state, m.mtime)
+  },
+  encode(state, m) {
+    const flags = m.mtime ? 1 : 0
+
+    encoding10_0.encode(state, m.files)
+    c.uint.encode(state, flags)
+
+    if (m.mtime) c.int.encode(state, m.mtime)
+  },
+  decode(state) {
+    const r0 = encoding10_0.decode(state)
+    const flags = c.uint.decode(state)
+
+    return {
+      files: r0,
+      mtime: (flags & 1) !== 0 ? c.int.decode(state) : 0
+    }
+  }
+}
+
+// @beedrive/remove-writer-request
+const encoding11 = {
   preencode(state, m) {
     c.buffer.preencode(state, m.key)
   },
@@ -348,7 +430,7 @@ const encoding8 = {
 }
 
 // @beedrive/upgrade-request
-const encoding9 = {
+const encoding12 = {
   preencode(state, m) {
     c.uint.preencode(state, m.version)
   },
@@ -365,7 +447,7 @@ const encoding9 = {
 }
 
 // @beedrive/migrate-request
-const encoding10 = {
+const encoding13 = {
   preencode(state, m) {
     c.uint.preencode(state, m.from)
     c.uint.preencode(state, m.to)
@@ -424,12 +506,18 @@ function getEncoding(name) {
       return encoding6
     case '@beedrive/add-writer-request':
       return encoding7
-    case '@beedrive/remove-writer-request':
+    case '@beedrive/patch-edit':
       return encoding8
-    case '@beedrive/upgrade-request':
+    case '@beedrive/patch-file':
       return encoding9
-    case '@beedrive/migrate-request':
+    case '@beedrive/patch-request':
       return encoding10
+    case '@beedrive/remove-writer-request':
+      return encoding11
+    case '@beedrive/upgrade-request':
+      return encoding12
+    case '@beedrive/migrate-request':
+      return encoding13
     default:
       throw new Error('Encoder not found ' + name)
   }

@@ -35,6 +35,8 @@ declare module 'beedrive' {
     data: Uint8Array
   }
 
+  export type Edit = { anchor: string; set: string | null } | { after: string; set: string }
+
   export interface PutOptions {
     executable?: boolean
     metadata?: any
@@ -217,6 +219,8 @@ declare module 'beedrive' {
     putEntry(name: string, opts?: PutEntryOptions): Promise<void>
     symlink(name: string, linkname: string, opts?: { metadata?: any }): Promise<void>
     del(name: string): Promise<void>
+    patch(name: string, edits: Edit[]): Promise<void>
+    patch(files: { name: string; edits: Edit[] }[]): Promise<void>
 
     peek(range: Range, opts?: any): Promise<Entry | null>
     entries(range?: Range, opts?: ListOptions): Readable

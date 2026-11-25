@@ -102,6 +102,32 @@ const schema = Hyperschema.from(SCHEMA_DIR, { import: false })
   })
 
   ns.register({
+    name: 'patch-edit',
+    fields: [
+      { name: 'anchor', type: 'string' },
+      { name: 'after', type: 'bool' },
+      { name: 'set', type: 'string' },
+      { name: 'remove', type: 'bool' }
+    ]
+  })
+
+  ns.register({
+    name: 'patch-file',
+    fields: [
+      { name: 'key', type: 'string', required: true },
+      { name: 'edits', type: '@beedrive/patch-edit', array: true, required: true }
+    ]
+  })
+
+  ns.register({
+    name: 'patch-request',
+    fields: [
+      { name: 'files', type: '@beedrive/patch-file', array: true, required: true },
+      { name: 'mtime', type: 'int' }
+    ]
+  })
+
+  ns.register({
     name: 'remove-writer-request',
     fields: [{ name: 'key', type: 'buffer', required: true }]
   })
@@ -204,6 +230,11 @@ const hyperdispatch = Hyperdispatch.from(SCHEMA_DIR, DISPATCH_DIR, { import: fal
   ns.register({
     name: 'remove-writer',
     requestType: '@beedrive/remove-writer-request'
+  })
+
+  ns.register({
+    name: 'patch',
+    requestType: '@beedrive/patch-request'
   })
 }
 Hyperdispatch.toDisk(hyperdispatch)

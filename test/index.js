@@ -869,6 +869,10 @@ test('invalid ops are skipped the same on every peer and the next op applies', a
     }),
     envelope.encode('@beedrive/put', { key: '/meta', metadata: b4a.from('{not json') }),
     envelope.encode('@beedrive/put', { key: '/coreless', blob }),
+    envelope.encode('@beedrive/patch', { files: [{ key: 'relative', edits: [] }] }),
+    envelope.encode('@beedrive/patch', {
+      files: [{ key: '/x', edits: [{ anchor: 'a', set: 'two\nlines' }] }]
+    }),
     envelope.encode('@beedrive/add-writer', { key: b4a.alloc(31) })
   ]
 
@@ -1227,6 +1231,90 @@ test('mirror treats an inline file like any other', async (t) => {
 
   t.is((await bee.entry('/note.md')).value.executable, true)
   t.is(b4a.toString(await bee.get('/note.md')), 'inline')
+})
+
+test('patch sets, inserts and deletes lines of an inline file', async (t) => {
+  const bee = await create(t)
+
+  await bee.put('/note.md', b4a.from('# Title\none\ntwo ^b2\nthree'), { inline: true })
+
+  await bee.patch('/note.md', [
+    { anchor: 'one', set: 'ONE' },
+    { after: '^b2', set: 'two and a half' },
+    { anchor: 'three', set: null },
+    { anchor: '# Title', set: '' }
+  ])
+
+  t.is(b4a.toString(await bee.get('/note.md')), '\nONE\ntwo ^b2\ntwo and a half')
+  t.is((await bee.entry('/note.md')).seq, 2)
+})
+
+test('two offline writers patch different lines of one file and both edits hold', async (t) => {
+  const bee = await create(t)
+  const bee2 = await create(t, { key: bee.key })
+
+  await bee.addWriter(bee2.localKey)
+  await bee.put('/note.md', b4a.from('a\nb\nc\nd'), { inline: true })
+  await replicateAndSync(bee.auto, bee2.auto)
+
+  await bee.patch('/note.md', [{ anchor: 'b', set: 'b from bee' }])
+  await bee2.patch('/note.md', [{ anchor: 'd', set: 'd from bee2' }])
+  await bee2.patch('/note.md', [{ after: 'a', set: 'after a from bee2' }])
+
+  const done = replicate(bee.auto, bee2.auto)
+  t.teardown(done)
+  await sync(bee.auto, bee2.auto)
+
+  const expected = 'a\nafter a from bee2\nb from bee\nc\nd from bee2'
+
+  t.is(b4a.toString(await bee.get('/note.md')), expected)
+  t.is(b4a.toString(await bee2.get('/note.md')), expected)
+  t.alike(await keys(bee), ['/note.md'], 'no conflicted copy')
+  t.alike(await keys(bee2), ['/note.md'])
+})
+
+test('a patch whose anchor is gone drops that edit only', async (t) => {
+  const bee = await create(t)
+  const bee2 = await create(t, { key: bee.key })
+
+  await bee.addWriter(bee2.localKey)
+  await bee.put('/note.md', b4a.from('keep\ngone\nedit'), { inline: true })
+  await replicateAndSync(bee.auto, bee2.auto)
+
+  await bee.patch('/note.md', [{ anchor: 'gone', set: null }])
+  await replicateAndSync(bee.auto, bee2.auto)
+
+  await bee2.patch('/note.md', [
+    { anchor: 'gone', set: 'gone, edited' },
+    { anchor: 'edit', set: 'edited' }
+  ])
+  await bee2.patch('/missing.md', [{ anchor: 'edit', set: 'edited' }])
+  await replicateAndSync(bee.auto, bee2.auto)
+
+  t.is(b4a.toString(await bee.get('/note.md')), 'keep\nedited')
+  t.is(await bee.exists('/missing.md'), false)
+})
+
+test('a patch of several files applies to all of them or none', async (t) => {
+  const bee = await create(t)
+
+  await bee.put('/a.md', b4a.from('a'), { inline: true })
+  await bee.put('/b.md', b4a.from('b'), { inline: true })
+
+  await bee.patch([
+    { name: '/a.md', edits: [{ anchor: 'a', set: 'A' }] },
+    { name: '/b.md', edits: [{ anchor: 'b', set: 'B' }] }
+  ])
+
+  t.is(b4a.toString(await bee.get('/a.md')), 'A')
+  t.is(b4a.toString(await bee.get('/b.md')), 'B')
+
+  await bee.patch([
+    { name: '/a.md', edits: [{ anchor: 'A', set: 'again' }] },
+    { name: '/b.md', edits: [{ anchor: 'B', set: 'x'.repeat(64 * 1024 + 1) }] }
+  ])
+
+  t.is(b4a.toString(await bee.get('/a.md')), 'A', 'b would pass the cap, so a is not edited either')
 })
 
 function sortByKey(writers) {
