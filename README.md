@@ -114,7 +114,7 @@ Whether this drive can append ops. `false` once the drive needs an upgrade.
 #### `drive.interrupted`
 
 `null`, or the reason the drive stopped applying: `{ version }` when it met an upgrade to a format
-version this build does not support, `{ format }` for an op in a newer op format.
+version this build does not support.
 
 #### `drive.on('upgrade-needed', reason)`
 

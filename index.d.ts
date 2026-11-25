@@ -175,7 +175,7 @@ declare module 'beedrive' {
     readonly contentKey: Uint8Array | null
     readonly writable: boolean
     readonly version: Version | null
-    readonly interrupted: { version?: number; format?: number } | null
+    readonly interrupted: { version: number } | null
 
     blobs: any
     local: any
@@ -183,14 +183,8 @@ declare module 'beedrive' {
     ready(): Promise<void>
     close(): Promise<void>
 
-    on(
-      event: 'upgrade-needed',
-      listener: (reason: { version?: number; format?: number }) => void
-    ): this
-    once(
-      event: 'upgrade-needed',
-      listener: (reason: { version?: number; format?: number }) => void
-    ): this
+    on(event: 'upgrade-needed', listener: (reason: { version: number }) => void): this
+    once(event: 'upgrade-needed', listener: (reason: { version: number }) => void): this
 
     replicate(isInitiator: boolean | any, opts?: any): any
     update(opts?: any): Promise<boolean>

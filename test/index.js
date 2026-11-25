@@ -694,30 +694,6 @@ test('encrypted drive reads blobs across writers', async (t) => {
   t.is(b4a.toString(await bee.get('/from-bee2.txt'), 'utf-8'), 'secret from bee2')
 })
 
-test('an op in a newer format interrupts apply on an older peer', async (t) => {
-  const bee = await create(t)
-  const newer = await create(t, { key: bee.key }, NewerFormatDrive)
-
-  await bee.addWriter(newer.localKey)
-  await replicateAndSync(bee.auto, newer.auto)
-
-  await newer.put('/before.txt', b4a.from('before'))
-  await replicateAndSync(bee.auto, newer.auto)
-
-  const done = replicate(bee.auto, newer.auto)
-  t.teardown(done)
-
-  const interrupted = new Promise((resolve) => bee.auto.once('interrupt', resolve))
-
-  await newer.auto.append(b4a.concat([c.encode(c.uint, 2), b4a.from('from a newer format')]))
-  await newer.put('/after.txt', b4a.from('after'))
-
-  t.alike(await interrupted, { format: 2 })
-  t.ok(await newer.exists('/after.txt'), 'the newer peer carries on')
-  t.ok(await bee.exists('/before.txt'))
-  t.absent(await bee.exists('/after.txt'), 'the older peer stops before the op')
-})
-
 test('every op but genesis belongs to a feature, and feature ids are unique', (t) => {
   const { FEATURES, OPS, supports, MIN_VERSION } = require('../lib/version.js')
   const dispatch = require('../spec/hyperdispatch/dispatch.json')
@@ -836,7 +812,11 @@ test('an older peer goes read only at an upgrade and catches up on a newer build
   await batch.symlink('/link.txt', '/after.txt')
   await t.exception(batch.flush(), /UPGRADE_NEEDED/)
 
-  await sync(newer.auto)
+  // bee applies nothing past the upgrade, but still stores what comes after it
+  const log = bee.store.get({ key: newer.localKey })
+  await log.download({ start: 0, end: newer.auto.local.length }).done()
+  await log.close()
+
   await done()
   await bee.close()
 
@@ -860,12 +840,60 @@ test('an older peer goes read only at an upgrade and catches up on a newer build
   t.ok(await upgraded.exists('/local.txt'))
 })
 
-// a build that understands format 2 ops, which carry nothing format 1 sees
-class NewerFormatDrive extends Beedrive {
-  _applyBee(nodes, view, host) {
-    const known = nodes.filter((node) => c.decode(c.uint, node.value.subarray(0, 1)) === 1)
-    return super._applyBee(known, view, host)
+test('invalid ops are skipped the same on every peer and the next op applies', async (t) => {
+  const bee = await create(t)
+  const bad = await create(t, { key: bee.key })
+
+  await bee.addWriter(bad.localKey)
+  await replicateAndSync(bee.auto, bad.auto)
+
+  const blob = { blockOffset: 0, blockLength: 1, byteOffset: 0, byteLength: 1 }
+  const ops = [
+    b4a.alloc(0),
+    b4a.from('random bytes that are not an op'),
+    b4a.concat([c.encode(c.uint, 0), envelope.encode('@beedrive/del', { key: '/a' })]),
+    b4a.concat([c.encode(c.uint, 2), envelope.encode('@beedrive/del', { key: '/a' })]),
+    b4a.concat([c.encode(c.uint, 1), c.encode(c.uint, 99)]),
+    b4a.concat([c.encode(c.uint, 1), c.encode(c.uint, opId('@beedrive/put'))]),
+    envelope.encode('@beedrive/put', { key: 'relative/../../x' }),
+    envelope.encode('@beedrive/put', { key: '/a//b' }),
+    envelope.encode('@beedrive/put', { key: '/' }),
+    envelope.encode('@beedrive/del', { key: '/dir/' }),
+    envelope.encode('@beedrive/put', {
+      key: '/huge',
+      blob: { ...blob, blockOffset: Number.MAX_SAFE_INTEGER }
+    }),
+    envelope.encode('@beedrive/put', { key: '/meta', metadata: b4a.from('{not json') }),
+    envelope.encode('@beedrive/add-writer', { key: b4a.alloc(31) })
+  ]
+
+  for (const op of ops) {
+    await bad.auto.append(op)
+    await bad.put('/next.txt', b4a.from('next'))
+    t.ok(await bad.exists('/next.txt'), 'the next op applies')
+    await bad.del('/next.txt')
   }
+
+  await bad.put('/last.txt', b4a.from('last'))
+
+  const done = replicate(bee.auto, bad.auto)
+  t.teardown(done)
+
+  await sync(bee.auto, bad.auto)
+
+  t.absent(bee.closing)
+  t.absent(bad.closing)
+  t.alike(await keys(bee), ['/last.txt'])
+  t.alike(await keys(bad), ['/last.txt'])
+  t.alike(bee.auto.system.hash, bad.auto.system.hash)
+})
+
+function opId(name) {
+  return require('../spec/hyperdispatch/dispatch.json').schema.find((op) => op.name === name).id
+}
+
+async function keys(drive) {
+  return (await collect(drive.list('/'))).map((node) => node.key)
 }
 
 async function collect(stream) {

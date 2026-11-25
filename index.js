@@ -5,7 +5,7 @@ const HyperDB = require('hyperdb')
 const MirrorDrive = require('mirror-drive')
 const b4a = require('b4a')
 
-const { Router, decode } = require('./spec/hyperdispatch/index.js')
+const { Router } = require('./spec/hyperdispatch/index.js')
 const DatabaseSpec = require('./spec/hyperdb/index.js')
 const envelope = require('./lib/envelope.js')
 const registerRoutes = require('./lib/routes.js')
@@ -148,10 +148,10 @@ class Beedrive extends ReadyResource {
           tx
         }
 
-        const { format, message } = envelope.decode(node.value)
-        if (format > envelope.FORMAT) host.interrupt({ format })
+        // an upgrade past this build interrupts, an invalid op is skipped, the rest applies
+        const op = envelope.decode(node.value)
+        if (op === null) continue
 
-        const op = decode(message)
         if (OPS[op.name] && !supports(await storedVersion(tx), OPS[op.name])) continue
 
         await this._router.dispatch(op, ctx)
@@ -246,7 +246,7 @@ class Beedrive extends ReadyResource {
     const version = await storedVersion(this.db)
 
     for (const op of [].concat(ops)) {
-      const { name } = decode(envelope.decode(op).message)
+      const { name } = envelope.decode(op)
       if (!supports(version, OPS[name])) {
         throw BeedriveError.UNSUPPORTED(`${name} is not in format version ${version}`)
       }
